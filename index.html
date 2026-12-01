@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Was koche ich?</title>
+  <meta name="theme-color" content="#d9412b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kochen">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Was koche ich?</h1>
+    <p id="subtitle">Wähle deine Zutaten aus</p>
+  </header>
+
+  <main>
+    <!-- Kochen -->
+    <section id="view-cook" class="view active">
+      <div class="cook-grid">
+        <div class="pantry">
+          <div class="pantry-head">
+            <h2>Meine Zutaten</h2>
+            <button class="link" id="clear-sel">Alle abwählen</button>
+          </div>
+          <p class="hint">Salz, Pfeffer, Öl und Wasser gelten immer als vorhanden.</p>
+          <div id="selected" class="chips selected"></div>
+          <div id="categories"></div>
+          <form id="custom-form" class="custom">
+            <input id="custom-input" type="text" placeholder="Andere Zutat hinzufügen …" autocomplete="off">
+            <button class="btn small" type="submit">Hinzufügen</button>
+          </form>
+        </div>
+        <div class="results" id="results"></div>
+      </div>
+    </section>
+
+    <!-- Rezepte -->
+    <section id="view-recipes" class="view">
+      <div class="actions">
+        <button class="btn" id="new-recipe">+ Neues Rezept</button>
+        <label class="btn alt" for="photo-input-list">📷 Aus Foto</label>
+        <input type="file" id="photo-input-list" accept="image/*" hidden>
+      </div>
+      <div id="recipe-list" class="cards"></div>
+    </section>
+  </main>
+
+  <nav class="tabbar">
+    <button data-view="view-cook" class="active"><span class="ico">🥕</span>Kochen</button>
+    <button data-view="view-recipes"><span class="ico">📖</span>Meine Rezepte</button>
+  </nav>
+
+  <!-- Sheet für Detail & Formular -->
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true">
+      <button class="sheet-close" data-close aria-label="Schließen">✕</button>
+      <div id="sheet-body"></div>
+    </div>
+  </div>
+
+  <button id="jump" class="jump" hidden>Rezepte ansehen ↓</button>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
