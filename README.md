@@ -12,7 +12,7 @@ Web-App (PWA) für iPhone & iPad: Du wählst aus, welche Zutaten du hast, und di
 ## Auf dem iPhone/iPad öffnen (GitHub Pages)
 1. Auf GitHub im Repo: **Settings → General → ganz unten „Danger Zone“ → Change visibility → Public**.
 2. **Settings → Pages**: unter „Build and deployment“ Source **Deploy from a branch** wählen, Branch `claude/practical-curie-ex2mlq` (oder `main` nach dem Mergen), Ordner `/ (root)`, dann **Save**.
-3. Nach 1–2 Minuten ist die App unter `https://titushrtm.github.io/claude-cooking-app/` erreichbar.
+3. Nach 1–2 Minuten ist die App unter `https://titushrtm.github.io/Claude-cooking-App/ (Groß-/Kleinschreibung beachten!)` erreichbar.
 4. In **Safari** öffnen → Teilen-Symbol → **Zum Home-Bildschirm**. Danach startet die App wie eine normale App.
 
 ## Lokal testen
