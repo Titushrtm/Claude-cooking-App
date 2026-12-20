@@ -4,74 +4,139 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Was koche ich?</title>
-  <meta name="theme-color" content="#d9412b">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Kochen">
+  <meta name="format-detection" content="telephone=no">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="icon" href="icon-192.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Was koche ich?</h1>
-    <p id="subtitle">Wähle deine Zutaten aus</p>
+  <!-- Icons (eigene, schlichte Strichzeichnungen) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-pot" viewBox="0 0 24 24"><path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-6Z"/><path d="M2 10h20M9 6.5c0-1 .8-1.5.8-2.5M12.5 6.5c0-1 .8-1.5.8-2.5"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5v-13ZM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5v-13Z"/></symbol>
+      <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.1"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="8" cy="12" r=".6"/><circle cx="12" cy="12" r=".6"/><circle cx="16" cy="12" r=".6"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5-10-6.5Z"/></symbol>
+      <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9 11h6M9 15h4"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v9h14v-9h-1"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
+      <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M20.5 15.5l-5-5-8 8.5"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8"/><circle cx="4.5" cy="12" r=".8"/><circle cx="4.5" cy="18" r=".8"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- Kopfzeile (Glas, erscheint beim Scrollen) -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-title" id="topbar-title"></div>
+    <div class="topbar-actions" id="topbar-actions"></div>
   </header>
 
-  <main>
+  <main id="main">
     <!-- Kochen -->
-    <section id="view-cook" class="view active">
+    <section class="view" id="v-cook" data-title="Kochen">
+      <h1 class="large-title">Kochen</h1>
+      <div class="segmented" id="cook-seg" role="tablist">
+        <button class="on" data-pane="pantry" role="tab">Vorrat <span id="seg-pantry-count"></span></button>
+        <button data-pane="ideas" role="tab">Vorschläge <span id="seg-ideas-count"></span></button>
+      </div>
       <div class="cook-grid">
-        <div class="pantry">
-          <div class="pantry-head">
-            <h2>Meine Zutaten</h2>
-            <button class="link" id="clear-sel">Alle abwählen</button>
-          </div>
-          <p class="hint">Salz, Pfeffer, Öl und Wasser gelten immer als vorhanden.</p>
-          <div id="selected" class="chips selected"></div>
-          <div id="categories"></div>
-          <form id="custom-form" class="custom">
-            <input id="custom-input" type="text" placeholder="Andere Zutat hinzufügen …" autocomplete="off">
-            <button class="btn small" type="submit">Hinzufügen</button>
-          </form>
+        <div class="pane" id="pane-pantry">
+          <label class="search">
+            <svg><use href="#i-search"/></svg>
+            <input type="search" id="pantry-search" placeholder="Zutat suchen" autocomplete="off" enterkeyhint="done">
+          </label>
+          <div id="pantry"></div>
         </div>
-        <div class="results" id="results"></div>
+        <div class="pane" id="pane-ideas">
+          <div class="chips-row" id="ideas-filter"></div>
+          <div id="ideas"></div>
+        </div>
       </div>
     </section>
 
     <!-- Rezepte -->
-    <section id="view-recipes" class="view">
-      <div class="actions">
-        <button class="btn" id="new-recipe">+ Neues Rezept</button>
-        <label class="btn alt" for="photo-input-list">📷 Aus Foto</label>
-        <input type="file" id="photo-input-list" accept="image/*" hidden>
-      </div>
-      <div id="recipe-list" class="cards"></div>
+    <section class="view" id="v-recipes" data-title="Rezepte" hidden>
+      <h1 class="large-title">Rezepte</h1>
+      <label class="search">
+        <svg><use href="#i-search"/></svg>
+        <input type="search" id="recipe-search" placeholder="Rezepte durchsuchen" autocomplete="off" enterkeyhint="search">
+      </label>
+      <div class="chips-row" id="recipe-filter"></div>
+      <div id="recipe-list"></div>
+    </section>
+
+    <!-- Einkaufsliste -->
+    <section class="view" id="v-shop" data-title="Einkaufsliste" hidden>
+      <h1 class="large-title">Einkaufsliste</h1>
+      <form class="add-row" id="shop-form">
+        <input type="text" id="shop-input" placeholder="Artikel hinzufügen" autocomplete="off" enterkeyhint="done">
+        <button class="btn-round" type="submit" aria-label="Hinzufügen"><svg><use href="#i-plus"/></svg></button>
+      </form>
+      <div id="shop-list"></div>
+    </section>
+
+    <!-- Mehr -->
+    <section class="view" id="v-more" data-title="Mehr" hidden>
+      <h1 class="large-title">Mehr</h1>
+      <div id="more"></div>
     </section>
   </main>
 
-  <nav class="tabbar">
-    <button data-view="view-cook" class="active"><span class="ico">🥕</span>Kochen</button>
-    <button data-view="view-recipes"><span class="ico">📖</span>Meine Rezepte</button>
+  <!-- Tab-Leiste (Glas) -->
+  <nav class="tabbar glass" id="tabbar">
+    <button data-view="v-cook" class="on"><svg><use href="#i-pot"/></svg><span>Kochen</span></button>
+    <button data-view="v-recipes"><svg><use href="#i-book"/></svg><span>Rezepte</span></button>
+    <button data-view="v-shop"><svg><use href="#i-cart"/></svg><span>Einkauf</span><b class="tab-badge" id="shop-badge" hidden></b></button>
+    <button data-view="v-more"><svg><use href="#i-more"/></svg><span>Mehr</span></button>
   </nav>
 
-  <!-- Sheet für Detail & Formular -->
-  <div id="sheet" class="sheet" hidden>
-    <div class="sheet-backdrop" data-close></div>
-    <div class="sheet-panel" role="dialog" aria-modal="true">
-      <button class="sheet-close" data-close aria-label="Schließen">✕</button>
-      <div id="sheet-body"></div>
-    </div>
+  <!-- Rezeptdetail (Seite von rechts) -->
+  <div class="page" id="detail" hidden></div>
+
+  <!-- Formular-Blatt (von unten) -->
+  <div class="sheet-wrap" id="sheet" hidden>
+    <div class="sheet-dim" data-dismiss></div>
+    <div class="sheet" role="dialog" aria-modal="true" id="sheet-panel"></div>
   </div>
 
-  <button id="jump" class="jump" hidden>Rezepte ansehen ↓</button>
-  <div id="toast" class="toast" hidden></div>
+  <!-- Aktionsblatt -->
+  <div class="sheet-wrap" id="actions" hidden>
+    <div class="sheet-dim" data-dismiss></div>
+    <div class="action-sheet" id="actions-panel"></div>
+  </div>
 
-  <script src="data.js"></script>
-  <script src="app.js"></script>
+  <!-- Kochmodus -->
+  <div class="cookmode" id="cookmode" hidden></div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <input type="file" id="file-photo" accept="image/*" hidden>
+  <input type="file" id="file-backup" accept="application/json,.json" hidden>
+
+  <script src="js/catalog.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/recipes-1.js"></script>
+  <script src="js/recipes-2.js"></script>
+  <script src="js/recipes-3.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>

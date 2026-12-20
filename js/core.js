@@ -1,0 +1,239 @@
+// Kernlogik ohne DOM: Zutaten erkennen, Mengen umrechnen, Text aufteilen, Rezepte abgleichen.
+// Läuft im Browser (window.Core) und in Node (module.exports) für Tests.
+(function (root) {
+  'use strict';
+  const CATALOG = root.CATALOG, BASICS = root.BASICS, BASIC_TERMS = root.BASIC_TERMS;
+
+  // ---------- Katalog-Index ----------
+  const ITEMS = [];          // {name, cat}
+  const BY_NAME = new Map(); // name -> {name, cat}
+  const TERMS = [];          // {term, name, basic}
+  for (const [cat, list] of Object.entries(CATALOG)) {
+    for (const entry of list) {
+      const [name, syn] = entry.split('|');
+      const item = { name, cat };
+      ITEMS.push(item); BY_NAME.set(name, item);
+      const terms = new Set([name.toLowerCase(), ...(syn ? syn.split(',').map((s) => s.trim().toLowerCase()) : [])]);
+      for (const t of terms) if (t) TERMS.push({ term: t, name, basic: false });
+    }
+  }
+  for (const b of BASICS) for (const t of BASIC_TERMS[b]) TERMS.push({ term: t, name: b, basic: true });
+  TERMS.sort((a, b) => b.term.length - a.term.length);
+
+  const SPICE_CAT = 'Kräuter & Gewürze';
+  const MEAT_CAT = 'Fleisch & Fisch';
+  const ANIMAL = new Set(['Eier', 'Milch', 'Butter', 'Sahne', 'Schmand', 'Joghurt', 'Quark', 'Frischkäse', 'Mascarpone', 'Käse', 'Parmesan', 'Mozzarella', 'Feta', 'Halloumi', 'Honig', 'Gelatine']);
+
+  const LETTER = 'a-zäöüß';
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const TERM_RE = new Map();
+  function termIn(text, term) {
+    // Kurze Begriffe (ei, öl, ...) nur als ganzes Wort; längere auch als Wortteil (Hähnchenbrustfilet).
+    if (term.length > 4) return text.includes(term);
+    let re = TERM_RE.get(term);
+    if (!re) { re = new RegExp(`(^|[^${LETTER}])${reEsc(term)}(n|en|s)?($|[^${LETTER}])`); TERM_RE.set(term, re); }
+    return re.test(text);
+  }
+
+  // ---------- Mengen ----------
+  const FRAC = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
+  const UNITS = ['kg', 'g', 'mg', 'ml', 'cl', 'dl', 'l', 'Liter', 'EL', 'TL', 'Msp.', 'Msp', 'Prisen', 'Prise', 'Päckchen', 'Pck.', 'Pck', 'Packungen', 'Packung', 'Dosen', 'Dose', 'Gläser', 'Glas', 'Bund', 'Stück', 'Stk.', 'Stk', 'Zehen', 'Zehe', 'Scheiben', 'Scheibe', 'Becher', 'Tassen', 'Tasse', 'cm', 'Handvoll', 'Zweige', 'Zweig', 'Blätter', 'Blatt', 'Stangen', 'Stange', 'Köpfe', 'Kopf', 'Knollen', 'Knolle', 'Würfel', 'Schuss', 'Spritzer', 'Tropfen', 'Beutel', 'Kugeln', 'Kugel', 'Rollen', 'Rolle', 'Tafeln', 'Tafel', 'Platten', 'Netz'];
+  const NUM = String.raw`(?:\d+[.,]\d+|\d+\s*\/\s*\d+|\d+\s*[½¼¾⅓⅔⅛]|\d+\s+\d\/\d|\d+|[½¼¾⅓⅔⅛])`;
+  const QTY_RE = new RegExp(String.raw`^(?:ca\.?\s*|etwa\s+)?(${NUM})(?:\s*[-–]\s*(${NUM}))?\s*`);
+  const UNIT_RE = new RegExp(String.raw`^(${UNITS.map(reEsc).join('|')})(?=$|[\s.,)])\.?\s*`, 'i');
+
+  function numVal(s) {
+    s = s.trim();
+    let m;
+    if (FRAC[s] != null) return FRAC[s];
+    if ((m = s.match(/^(\d+)\s*([½¼¾⅓⅔⅛])$/))) return +m[1] + FRAC[m[2]];
+    if ((m = s.match(/^(\d+)\s+(\d)\/(\d)$/))) return +m[1] + m[2] / m[3];
+    if ((m = s.match(/^(\d+)\s*\/\s*(\d+)$/))) return m[1] / m[2];
+    return parseFloat(s.replace(',', '.'));
+  }
+
+  function parseLine(raw) {
+    let line = String(raw).replace(/\s+/g, ' ').trim();
+    const optional = /\b(optional|nach belieben|nach geschmack|zum garnieren|zum bestreuen|zum servieren|evtl\.?|eventuell)\b/i.test(line);
+    let qty = null, qty2 = null, unit = '';
+    const q = line.match(QTY_RE);
+    if (q) { qty = numVal(q[1]); qty2 = q[2] ? numVal(q[2]) : null; line = line.slice(q[0].length); }
+    const u = line.match(UNIT_RE);
+    if (u) { unit = UNITS.find((x) => x.toLowerCase() === u[1].toLowerCase()) || u[1]; line = line.slice(u[0].length); }
+    return { qty, qty2, unit, name: line.trim(), optional, raw: String(raw).trim() };
+  }
+
+  function fmtNum(n, unit) {
+    if (n == null || isNaN(n)) return '';
+    const fine = /^(g|ml|mg|cl|dl)$/i.test(unit);
+    if (fine) {
+      if (n >= 100) n = Math.round(n / 10) * 10; else if (n >= 20) n = Math.round(n / 5) * 5; else n = Math.round(n);
+      return String(n);
+    }
+    const whole = Math.floor(n + 1e-9), rest = n - whole;
+    const fr = [[0, ''], [0.25, '¼'], [1 / 3, '⅓'], [0.5, '½'], [2 / 3, '⅔'], [0.75, '¾'], [1, '']];
+    let best = fr[0];
+    for (const f of fr) if (Math.abs(rest - f[0]) < Math.abs(rest - best[0])) best = f;
+    if (Math.abs(rest - best[0]) > 0.09 && n < 10) return String(Math.round(n * 10) / 10).replace('.', ',');
+    const w = best[0] === 1 ? whole + 1 : whole;
+    if (!best[1]) return String(w);
+    return w ? `${w} ${best[1]}` : best[1];
+  }
+
+  // Zeile mit Faktor umrechnen. Zeilen ohne Menge bleiben unverändert.
+  const PLURAL = { Prise: 'Prisen', Dose: 'Dosen', Zehe: 'Zehen', Scheibe: 'Scheiben', Packung: 'Packungen', Tasse: 'Tassen', Stange: 'Stangen', Knolle: 'Knollen', Kugel: 'Kugeln', Rolle: 'Rollen', Tafel: 'Tafeln', Zweig: 'Zweige', Kopf: 'Köpfe', Glas: 'Gläser', Blatt: 'Blätter' };
+  const SINGULAR = Object.fromEntries(Object.entries(PLURAL).map(([a, b]) => [b, a]));
+  function scaleLine(raw, factor) {
+    const p = parseLine(raw);
+    if (p.qty == null || factor === 1) return p.raw;
+    let q = p.qty * factor, q2 = p.qty2 != null ? p.qty2 * factor : null, unit = p.unit, name = p.name;
+    if ((unit === 'g' || unit === 'ml') && q >= 1000 && (q2 == null || q2 >= 1000)) {
+      q /= 1000; if (q2 != null) q2 /= 1000; unit = unit === 'g' ? 'kg' : 'l';
+    }
+    const big = (q2 ?? q) > 1;
+    if (big && PLURAL[unit]) unit = PLURAL[unit];
+    if (!big && SINGULAR[unit]) unit = SINGULAR[unit];
+    if (!unit && big && /^Ei\b/.test(name)) name = name.replace(/^Ei\b/, 'Eier');
+    if (!unit && !big && /^Eier\b/.test(name)) name = name.replace(/^Eier\b/, 'Ei');
+    const a = fmtNum(q, unit);
+    const b = q2 != null ? '–' + fmtNum(q2, unit) : '';
+    return [a + b, unit, name].filter(Boolean).join(' ');
+  }
+
+  // ---------- Zutat erkennen ----------
+  const RESOLVE_CACHE = new Map();
+  function resolve(raw) {
+    if (RESOLVE_CACHE.has(raw)) return RESOLVE_CACHE.get(raw);
+    const p = parseLine(raw);
+    // Zusätze nach Komma/Klammer ignorieren ("Zwiebel, fein gehackt").
+    let text = p.name.toLowerCase().replace(/\(.*?\)/g, ' ');
+    const main = text.split(/,| zum | für /)[0];
+    let hit = null;
+    for (const t of TERMS) if (termIn(main, t.term)) { hit = t; break; }
+    if (!hit) for (const t of TERMS) if (termIn(text, t.term)) { hit = t; break; }
+    let res;
+    if (hit) {
+      const item = BY_NAME.get(hit.name);
+      res = { key: hit.name, basic: hit.basic, cat: item ? item.cat : null, known: true };
+    } else {
+      const clean = p.name.replace(/\(.*?\)/g, '').split(',')[0].trim();
+      res = { key: clean ? clean[0].toUpperCase() + clean.slice(1) : p.raw, basic: false, cat: null, known: false };
+    }
+    res.optional = p.optional;
+    res.spice = res.cat === SPICE_CAT;
+    RESOLVE_CACHE.set(raw, res);
+    return res;
+  }
+
+  // ---------- Rezept-Abgleich ----------
+  function match(recipe, pantry) {
+    const items = recipe.ings.map((line) => {
+      const r = resolve(line);
+      const have = r.basic || pantry.has(r.key);
+      return { line, key: r.key, have, basic: r.basic, spice: r.spice, optional: r.optional };
+    });
+    const core = items.filter((i) => !i.basic && !i.spice && !i.optional);
+    const missing = core.filter((i) => !i.have);
+    const used = core.filter((i) => i.have).length;
+    return { recipe, items, missing, used, total: core.length };
+  }
+
+  function dietOf(recipe) {
+    let veg = true, vegan = true;
+    for (const line of recipe.ings) {
+      const r = resolve(line);
+      if (r.cat === MEAT_CAT || /fischsauce|gelatine/i.test(line)) { veg = false; vegan = false; }
+      if (ANIMAL.has(r.key)) vegan = false;
+    }
+    return { veg, vegan };
+  }
+
+  // ---------- Eingefügten Text aufteilen ----------
+  const ING_HEAD = /^(zutaten|zutatenliste|einkaufsliste|du brauchst|ihr braucht|was du brauchst|ingredients)\b/i;
+  const STEP_HEAD = /^(zubereitung|zubereitungsschritte|so geht'?s|so wird'?s gemacht|und so geht'?s|anleitung|arbeitsschritte|schritt für schritt|instructions|method|directions)\b/i;
+  const SUB_HEAD = /^(für (den|die|das)\b.*|.*:\s*)$/i;
+  const JUNK = /^(anzeige|werbung|rezept drucken|drucken|teilen|merken|speichern|bewertung|bewerten|kommentare?|pin|jetzt .*|zum rezept|\d+\s*kommentare?|★+.*|☆+.*|\d+[.,]?\d*\s*\/\s*5.*|zutaten für.*|einkaufsliste.*hinzufügen|nährwerte.*|kcal.*|\d+\s*kcal.*|portionen?|personen?|schwierigkeit.*|ganz einfach|einfach|normal|pfiffig|-|\+)$/i;
+
+  function parseRecipeText(text) {
+    let lines = String(text).replace(/\r/g, '').replace(/\t+/g, ' ').split('\n')
+      .map((l) => l.replace(/^[\s•·▪●◦○■□☐☑✓✔\-–*>]+/, '').replace(/\s+/g, ' ').trim());
+
+    // Portionen und Zeit aus den Metadaten lesen.
+    const all = lines.join('\n');
+    let serv = null, time = null, m;
+    if ((m = all.match(/(?:für\s*)?(\d{1,2})\s*(?:portionen|personen|pers\.)/i)) || (m = all.match(/portionen?:?\s*\n?\s*(\d{1,2})\b/i))) serv = +m[1];
+    const timeRe = (label) => new RegExp(`(?:${label})[^\\d\\n]{0,12}(?:(\\d+)\\s*(?:std|stunden?|h)\\.?\\s*)?(?:(\\d+)\\s*min)?`, 'i');
+    for (const label of ['gesamtzeit', 'zubereitungszeit|zeit|dauer', 'arbeitszeit']) {
+      if ((m = all.match(timeRe(label))) && (m[1] || m[2])) { time = (+m[1] || 0) * 60 + (+m[2] || 0); break; }
+    }
+    if (!time) for (const l of lines) if (l.length < 40 && !/[.!]$/.test(l) && (m = l.match(/(\d{1,3})\s*(?:min\.?|minuten)\b/i))) { time = +m[1]; break; }
+
+    lines = lines.filter((l) => l && !JUNK.test(l));
+
+    // "200 g" und "Mehl" in zwei Zeilen (Tabellen von Webseiten) zusammenführen.
+    const merged = [];
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      const p = parseLine(l);
+      if (p.qty != null && !p.name && i + 1 < lines.length && parseLine(lines[i + 1]).qty == null && lines[i + 1].length < 50) {
+        merged.push(l + ' ' + lines[++i]);
+      } else merged.push(l);
+    }
+    lines = merged;
+
+    const ingIdx = lines.findIndex((l) => ING_HEAD.test(l));
+    const stepIdx = lines.findIndex((l, i) => i > ingIdx && STEP_HEAD.test(l));
+    const isMeta = (l) => /^\d+$|^(vegetarisch|vegan|einfach|schnell|simpel|normal)$/i.test(l) || (l.length < 45 && !/[.!]$/.test(l) && /\d+\s*(min|minuten|std|stunden|portion|personen|pers\.|kcal)/i.test(l));
+    const looksIng = (l) => {
+      if (l.length > 60 || /[.!?]$/.test(l) && l.split(' ').length > 5) return false;
+      const p = parseLine(l);
+      if (p.qty != null && p.name) return true;
+      return l.split(' ').length <= 5 && resolve(l).known;
+    };
+
+    let title = '', ings = [], stepLines = [];
+    if (ingIdx >= 0) {
+      title = lines.slice(0, ingIdx).filter((l) => l.length >= 2 && l.length <= 80 && !isMeta(l)).slice(0, 2).join(' ');
+      const end = stepIdx > ingIdx ? stepIdx : lines.length;
+      const block = lines.slice(ingIdx + 1, end);
+      if (stepIdx > ingIdx) { ings = block; stepLines = lines.slice(stepIdx + 1); }
+      else {
+        // Ohne Überschrift für die Zubereitung: Zutaten laufen, solange Zeilen wie Zutaten aussehen.
+        let k = 0;
+        while (k < block.length && (looksIng(block[k]) || SUB_HEAD.test(block[k]) && block[k].length < 40)) k++;
+        ings = block.slice(0, k); stepLines = block.slice(k);
+      }
+    } else {
+      const first = lines.findIndex((l) => !isMeta(l));
+      title = first >= 0 && parseLine(lines[first]).qty == null && lines[first].length <= 80 ? lines[first] : '';
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (l === title || isMeta(l) || STEP_HEAD.test(l)) continue;
+        (stepLines.length === 0 && looksIng(l) ? ings : stepLines).push(l);
+      }
+    }
+    ings = ings.map((l) => l.replace(/\((n|s|e|en|er)\)/g, '').replace(/\s+/g, ' ').trim()).filter((l) => !(SUB_HEAD.test(l) && l.length < 40 && parseLine(l).qty == null) && !isMeta(l) && !ING_HEAD.test(l));
+    title = title.replace(/\s*[-–|]\s*(rezept|chefkoch|.*\.(de|com)).*$/i, '').trim();
+
+    // Zubereitung: umgebrochene Zeilen zu Sätzen zusammenfügen, nummerierte Schritte trennen.
+    const steps = [];
+    let forceNew = true;
+    for (const raw of stepLines) {
+      // Reine Schritt-Marker ("Schritt 2", "2", "2.") beginnen einen neuen Schritt.
+      if (/^(schritt\s*)?\d{1,2}\s*[.):]?$/i.test(raw)) { forceNew = true; continue; }
+      if (isMeta(raw) && raw.length < 25) continue;
+      const marked = /^(schritt\s*)?\d{1,2}\s*[.):]\s+\S/i.test(raw);
+      const l = raw.replace(/^(schritt\s*)?\d{1,2}\s*[.):]\s+/i, '').trim();
+      const last = steps[steps.length - 1];
+      if (forceNew || marked || !last) steps.push(l);
+      else if (/[.!?]$/.test(last) && /^[A-ZÄÖÜ]/.test(l) && last.length > 140) steps.push(l);
+      else steps[steps.length - 1] = (last + ' ' + l).replace(/([a-zäöüß])- ([a-zäöüß])/g, '$1$2');
+      forceNew = false;
+    }
+    return { title, serv, time, ings, steps: steps.filter(Boolean) };
+  }
+
+  const Core = { ITEMS, BY_NAME, SPICE_CAT, parseLine, scaleLine, fmtNum, resolve, match, dietOf, parseRecipeText };
+  root.Core = Core;
+  if (typeof module !== 'undefined') module.exports = Core;
+})(typeof window !== 'undefined' ? window : globalThis);

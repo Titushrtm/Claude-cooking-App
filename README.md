@@ -1,27 +1,30 @@
-# Was koche ich? – Prototyp
+# Was koche ich?
 
-Web-App (PWA) für iPhone & iPad: Du wählst aus, welche Zutaten du hast, und die App zeigt dir, was du kochen kannst.
+Web-App (PWA) für iPhone & iPad im iOS-Look: Du wählst aus, welche Zutaten du zu Hause hast, und die App zeigt dir passende Rezepte.
+
+**App öffnen:** https://titushrtm.github.io/Claude-cooking-App/ (Groß-/Kleinschreibung beachten!)
+In Safari öffnen → Teilen → **Zum Home-Bildschirm**.
 
 ## Funktionen
-- **Zutaten nach Kategorien** auswählen (plus eigene Zutaten). Salz, Pfeffer, Öl und Wasser gelten immer als vorhanden.
-- **Ergebnisse:** zuerst **deine eigenen Rezepte**, danach Rezepte aus der **TheMealDB-Datenbank**. Jeweils kommt „Komplett kochbar“ zuerst, dann „Es fehlen 1–2 Zutaten“. Kräuter und Gewürze zählen nicht als fehlend, werden aber angezeigt.
-- **Eigene Rezepte** anlegen, bearbeiten und löschen. Datenbank-Rezepte lassen sich mit einem Tipp übernehmen.
-- **Rezept aus Foto:** Die Texterkennung läuft direkt im Browser (Tesseract.js, Deutsch). Titel, Zutaten und Zubereitung werden ins Formular eingetragen und lassen sich vor dem Speichern prüfen.
-- Daten werden lokal auf dem Gerät gespeichert (localStorage), ohne Login.
+- **Vorrat:** Zutaten nach Kategorien oder per Suche auswählen. Die Auswahl bleibt gespeichert. Salz, Pfeffer, Öl und Wasser zählen immer als vorhanden.
+- **Vorschläge:** „Jetzt kochbar“, „Es fehlt 1 Zutat“ und „Es fehlen 2 Zutaten“, filterbar nach vegetarisch, bis 30 Min, Favoriten und eigenen Rezepten. Kräuter und Gewürze zählen nicht als fehlend.
+- **150 deutsche Rezepte** fest eingebaut (offline): Pasta, Hausmannskost, Asiatisch, Mediterran, Suppen, Salate, Vegetarisch, Frühstück, Snacks, Süßes & Backen.
+- **Rezeptdetail:** Portionen umrechnen, Zutaten mit einem Tipp im Vorrat abhaken, Favoriten, fehlende Zutaten auf die Einkaufsliste setzen.
+- **Kochmodus:** Schritt für Schritt mit großer Schrift. Der Bildschirm bleibt an.
+- **Eigene Rezepte:** von Hand anlegen, optional mit Foto, oder Sammlungsrezepte kopieren und anpassen.
+- **Rezept aus Foto oder Text:** Text mit der iPhone-Texterkennung (Live Text) kopieren und einfügen. Die App teilt ihn in Titel, Portionen, Zeit, Zutaten und Schritte auf, danach prüfst du kurz und sicherst.
+- **Einkaufsliste:** nach Kategorien sortiert, abhaken, Erledigtes in den Vorrat übernehmen.
+- **Backup:** Export und Import als Datei, z. B. per AirDrop vom iPhone aufs iPad.
 
-## Auf dem iPhone/iPad öffnen (GitHub Pages)
-1. Auf GitHub im Repo: **Settings → General → ganz unten „Danger Zone“ → Change visibility → Public**.
-2. **Settings → Pages**: unter „Build and deployment“ Source **Deploy from a branch** wählen, Branch `claude/practical-curie-ex2mlq` (oder `main` nach dem Mergen), Ordner `/ (root)`, dann **Save**.
-3. Nach 1–2 Minuten ist die App unter `https://titushrtm.github.io/Claude-cooking-App/` erreichbar (Groß-/Kleinschreibung beachten!).
-4. In **Safari** öffnen → Teilen-Symbol → **Zum Home-Bildschirm**. Danach startet die App wie eine normale App.
+## Aufbau
+- `js/catalog.js`: Zutatenkatalog mit Synonymen (z. B. „Hähnchenbrustfilet“ → Hähnchen)
+- `js/core.js`: Zutaten erkennen, Mengen umrechnen, eingefügten Text aufteilen, Rezepte abgleichen (ohne DOM, auch in Node testbar)
+- `js/recipes-*.js`: Rezeptsammlung
+- `js/app.js`: Oberfläche
+- Daten liegen lokal: localStorage (Rezepte, Vorrat, Liste) und IndexedDB (Fotos)
 
 ## Lokal testen
 ```bash
 python3 -m http.server 8000
-# dann http://localhost:8000 öffnen
+# http://localhost:8000
 ```
-
-## Bekannte Grenzen des Prototyps
-- Die Datenbank-Rezepte sind auf Englisch, nur die Zutaten werden über eine Tabelle übersetzt.
-- Die Texterkennung lädt beim ersten Mal etwa 10 MB und braucht eine Internetverbindung. Handschrift wird kaum erkannt.
-- Die Daten liegen nur auf dem jeweiligen Gerät. Es gibt keine Synchronisierung zwischen iPhone und iPad.
