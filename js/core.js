@@ -233,7 +233,75 @@
     return { title, serv, time, ings, steps: steps.filter(Boolean) };
   }
 
-  const Core = { ITEMS, BY_NAME, SPICE_CAT, parseLine, scaleLine, fmtNum, resolve, match, dietOf, parseRecipeText };
+
+  // ---------- Mengen zusammenrechnen (Wochen-Einkaufsliste) ----------
+  const TO_BASE = { kg: ['g', 1000], g: ['g', 1], mg: ['g', 0.001], l: ['ml', 1000], Liter: ['ml', 1000], cl: ['ml', 10], dl: ['ml', 100], ml: ['ml', 1] };
+  // parts: [{line, factor}] -> ["600 g", "2 Dosen"]
+  const DISCRETE = new Set(['Prise', 'Msp.', 'Msp', 'Päckchen', 'Pck.', 'Pck', 'Packung', 'Dose', 'Glas', 'Bund', 'Stück', 'Zehe', 'Becher', 'Kopf', 'Knolle', 'Stange', 'Tafel', 'Rolle', 'Kugel', 'Beutel', 'Netz', 'Würfel', 'Platten', 'Scheibe']);
+  function sumAmounts(parts, key) {
+    const bucket = new Map(); let loose = 0;
+    for (const { line, factor } of parts) {
+      const p = parseLine(line);
+      if (p.qty == null) { loose++; continue; }
+      const q = (p.qty2 != null ? (p.qty + p.qty2) / 2 : p.qty) * (factor || 1);
+      let unit = p.unit || '', mult = 1;
+      if (TO_BASE[unit]) [unit, mult] = TO_BASE[unit];
+      else if (SINGULAR[unit]) unit = SINGULAR[unit];
+      if (unit === 'Stk.' || unit === 'Stk') unit = 'Stück';
+      // Ohne Einheit: nach Namen trennen, wenn er mehr sagt als der Schlüssel ("Knoblauchzehen").
+      let label = '';
+      if (!unit) {
+        const n = p.name.split(/[,(]/)[0].trim();
+        const stem = (w) => w.toLowerCase().replace(/(en|n|s|e)$/, '');
+        if (/zehen?$/i.test(n)) unit = 'Zehe';
+        else if (key && stem(n) !== stem(String(key)) && !/^eie?r?$/i.test(n)) label = n;
+      }
+      const k = unit + '|' + label;
+      bucket.set(k, (bucket.get(k) || 0) + q * mult);
+    }
+    const out = [];
+    for (const [k, q] of bucket) {
+      let [unit, label] = k.split('|'); let n = q;
+      if (unit === 'g' && n >= 1000) { n /= 1000; unit = 'kg'; }
+      if (unit === 'ml' && n >= 1000) { n /= 1000; unit = 'l'; }
+      // Zählbares beim Einkaufen aufrunden (keine "½ Dose").
+      if (DISCRETE.has(unit) && n % 1) n = Math.ceil(n - 0.05) || 1;
+      if (n > 1 && PLURAL[unit]) unit = PLURAL[unit];
+      if (!unit && !label) { out.push(fmtNum(Math.ceil(n - 0.05) || n, '')); continue; }
+      out.push([fmtNum(n, unit), unit, label].filter(Boolean).join(' '));
+    }
+    if (loose && !out.length) return [];
+    return out;
+  }
+
+  // ---------- Zeitangaben in Schritten finden (Timer) ----------
+  const WORD_NUM = { eine: 1, einen: 1, einer: 1, ein: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, zehn: 10, zwanzig: 20, dreißig: 30 };
+  const DUR_RE = /(\d+(?:[,.]\d+)?|eine[nr]?|ein|zwei|drei|vier|fünf|zehn|zwanzig|dreißig)\s*(?:(?:-|–|bis)\s*(\d+(?:[,.]\d+)?)\s*)?(stunden?|std\.?|minuten?|min\.?|sekunden?|sek\.?)(?![a-zäöüß])/gi;
+  function fmtDur(sec) {
+    const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    if (sec < 60) return sec + ' Sek';
+    if (!h) return m + ' Min';
+    return m ? `${h} Std ${m} Min` : `${h} Std`;
+  }
+  function findDurations(text) {
+    const out = []; const seen = new Set(); let m;
+    DUR_RE.lastIndex = 0;
+    while ((m = DUR_RE.exec(String(text)))) {
+      const a = m[1].toLowerCase();
+      let n = WORD_NUM[a] ?? parseFloat(a.replace(',', '.'));
+      if (!n || isNaN(n)) continue;
+      // "eine halbe Stunde" wird nicht erkannt (kommt in den Rezepten nicht vor) – Zahlen reichen.
+      const u = m[3].toLowerCase();
+      const mult = u.startsWith('st') ? 3600 : u.startsWith('s') ? 1 : 60;
+      const sec = Math.round(n * mult);
+      if (sec < 30 || sec > 12 * 3600 || seen.has(sec)) continue;
+      seen.add(sec);
+      out.push({ sec, label: fmtDur(sec) });
+    }
+    return out;
+  }
+
+  const Core = { ITEMS, BY_NAME, SPICE_CAT, parseLine, scaleLine, fmtNum, resolve, match, dietOf, parseRecipeText, sumAmounts, findDurations, fmtDur };
   root.Core = Core;
   if (typeof module !== 'undefined') module.exports = Core;
 })(typeof window !== 'undefined' ? window : globalThis);

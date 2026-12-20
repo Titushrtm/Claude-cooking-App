@@ -6,11 +6,16 @@ Web-App (PWA) für iPhone & iPad im iOS-Look: Du wählst aus, welche Zutaten du 
 In Safari öffnen → Teilen → **Zum Home-Bildschirm**.
 
 ## Funktionen
-- **Vorrat:** Zutaten nach Kategorien oder per Suche auswählen. Die Auswahl bleibt gespeichert. Salz, Pfeffer, Öl und Wasser zählen immer als vorhanden.
+- **Vorrat:** Zutaten nach Kategorien (zuklappbar) oder per Suche auswählen. Die Auswahl bleibt gespeichert. Salz, Pfeffer, Öl und Wasser zählen immer als vorhanden.
+- **Was muss weg?** Zutaten im Vorrat gelb markieren. Rezepte, die sie verbrauchen, stehen in den Vorschlägen ganz oben.
 - **Vorschläge:** „Jetzt kochbar“, „Es fehlt 1 Zutat“ und „Es fehlen 2 Zutaten“, filterbar nach vegetarisch, bis 30 Min, Favoriten und eigenen Rezepten. Kräuter und Gewürze zählen nicht als fehlend.
 - **150 deutsche Rezepte** fest eingebaut (offline): Pasta, Hausmannskost, Asiatisch, Mediterran, Suppen, Salate, Vegetarisch, Frühstück, Snacks, Süßes & Backen.
+- **Rezeptliste:** nach Kategorien gruppiert und zuklappbar.
 - **Rezeptdetail:** Portionen umrechnen, Zutaten mit einem Tipp im Vorrat abhaken, Favoriten, fehlende Zutaten auf die Einkaufsliste setzen.
 - **Kochmodus:** Schritt für Schritt mit großer Schrift. Der Bildschirm bleibt an.
+- **Timer:** Zeitangaben in Schritten („10 Minuten köcheln“) werden zu Timer-Knöpfen. Mehrere Timer gleichzeitig, mit Ton und Hinweis beim Ablauf.
+- **Gekocht!:** Nach dem Kochen aufgebrauchte Zutaten aus dem Vorrat nehmen, Sterne vergeben und Notizen speichern. Verlauf unter „Mehr“ und Filter „Schon gekocht“.
+- **Wochenplan:** Rezepte auf Tage legen und mit einem Tipp eine Einkaufsliste erstellen, in der gleiche Zutaten zusammengerechnet und Vorhandenes weggelassen wird.
 - **Eigene Rezepte:** von Hand anlegen, optional mit Foto, oder Sammlungsrezepte kopieren und anpassen.
 - **Rezept aus Foto oder Text:** Text mit der iPhone-Texterkennung (Live Text) kopieren und einfügen. Die App teilt ihn in Titel, Portionen, Zeit, Zutaten und Schritte auf, danach prüfst du kurz und sicherst.
 - **Einkaufsliste:** nach Kategorien sortiert, abhaken, Erledigtes in den Vorrat übernehmen.

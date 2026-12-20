@@ -41,6 +41,11 @@
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
       <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M20.5 15.5l-5-5-8 8.5"/></symbol>
       <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".8"/><circle cx="4.5" cy="12" r=".8"/><circle cx="4.5" cy="18" r=".8"/></symbol>
+      <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7L12 3.8Z"/></symbol>
+      <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5s8 4 8 8.5"/></symbol>
+      <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V10M10 3h4M18.5 7l1.2-1.2"/></symbol>
+      <symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.8 2.8L16.2 9.5"/></symbol>
     </defs>
   </svg>
 
@@ -84,6 +89,12 @@
       <div id="recipe-list"></div>
     </section>
 
+    <!-- Wochenplan -->
+    <section class="view" id="v-plan" data-title="Woche" hidden>
+      <h1 class="large-title">Woche</h1>
+      <div id="plan"></div>
+    </section>
+
     <!-- Einkaufsliste -->
     <section class="view" id="v-shop" data-title="Einkaufsliste" hidden>
       <h1 class="large-title">Einkaufsliste</h1>
@@ -105,6 +116,7 @@
   <nav class="tabbar glass" id="tabbar">
     <button data-view="v-cook" class="on"><svg><use href="#i-pot"/></svg><span>Kochen</span></button>
     <button data-view="v-recipes"><svg><use href="#i-book"/></svg><span>Rezepte</span></button>
+    <button data-view="v-plan"><svg><use href="#i-cal"/></svg><span>Woche</span></button>
     <button data-view="v-shop"><svg><use href="#i-cart"/></svg><span>Einkauf</span><b class="tab-badge" id="shop-badge" hidden></b></button>
     <button data-view="v-more"><svg><use href="#i-more"/></svg><span>Mehr</span></button>
   </nav>
@@ -126,6 +138,10 @@
 
   <!-- Kochmodus -->
   <div class="cookmode" id="cookmode" hidden></div>
+
+  <!-- Laufende Timer (schwebend) und Alarm -->
+  <div class="timer-dock" id="timer-dock" hidden></div>
+  <div class="ring-wrap" id="ring" hidden></div>
 
   <div class="toast" id="toast" hidden></div>
 
