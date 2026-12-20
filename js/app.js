@@ -43,7 +43,7 @@
   // Speicher: Zustand in localStorage, Fotos in IndexedDB
   // =====================================================================
   const KEY = 'wkich.v2';
-  let pantry, own, fav, shop, soon, plan, planServ, hist, folded, timers;
+  let pantry, own, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers;
   function load() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
@@ -52,6 +52,7 @@
     own = Array.isArray(d.own) ? d.own : [];
     fav = new Set(d.fav || []);
     shop = Array.isArray(d.shop) ? d.shop : [];
+    shopFreq = d.shopFreq && typeof d.shopFreq === 'object' ? d.shopFreq : {}; // Artikel -> wie oft eingetragen
     soon = new Set(d.soon || []);                        // Zutaten, die bald weg müssen
     plan = Array.isArray(d.plan) ? d.plan : [];          // {id, date: 'JJJJ-MM-TT', rid}
     planServ = +d.planServ || 2;
@@ -62,7 +63,7 @@
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
-        v: 2, pantry: [...pantry], own, fav: [...fav], shop, soon: [...soon], plan, planServ, hist,
+        v: 2, pantry: [...pantry], own, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist,
         folded: { p: [...folded.p], r: [...folded.r] }, timers
       }));
     } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); }
@@ -1194,13 +1195,133 @@
     }
     el.innerHTML = html;
   }
+  // ----- Vorschläge beim Tippen (z. B. "dos" → Dosentomaten) -----
+  // Index aller Artikel: Katalog-Namen mit Synonymen, Grundzutaten und eigene, früher eingetragene Artikel.
+  const SUGGEST = (() => {
+    const list = [];
+    for (const [cat, entries] of Object.entries(CATALOG)) {
+      for (const e of entries) {
+        const [name, syn] = e.split('|');
+        list.push({ key: name, cat, terms: [name.toLowerCase(), ...(syn ? syn.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean) : [])] });
+      }
+    }
+    for (const b of BASICS) list.push({ key: b, cat: 'Grundzutaten', terms: [b.toLowerCase(), ...(BASIC_TERMS[b] || []).map((t) => t.toLowerCase())] });
+    return list;
+  })();
+  // Tippfehler-tolerant: Abstand zwischen Eingabe und gleich langem Wortanfang.
+  function prefixDist(q, t) {
+    const a = q, b = t.slice(0, q.length + 1);
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return Math.min(...prev.slice(Math.max(0, a.length - 1)));
+  }
+  function suggestItems(raw) {
+    const q = norm(raw);
+    if (!q) return [];
+    const words = (s) => s.split(/[\s-]+/);
+    const extras = Object.keys(shopFreq).filter((k) => !SUGGEST.some((x) => x.key === k)).map((k) => ({ key: k, cat: 'Eigene Artikel', terms: [k.toLowerCase()] }));
+    const out = [];
+    for (const it of [...SUGGEST, ...extras]) {
+      let best = null;
+      it.terms.forEach((t, i) => {
+        let s = null;
+        if (t.startsWith(q)) s = i === 0 ? 0 : 2;
+        else if (words(t).some((w) => w.startsWith(q))) s = i === 0 ? 1 : 2;
+        else if (q.length >= 4 && t.includes(q)) s = i === 0 ? 3 : 4;
+        else if (q.length >= 4) {
+          const d = Math.min(...words(t).map((w) => prefixDist(q, w)));
+          if (d <= (q.length >= 7 ? 2 : 1)) s = 5 + d;
+        }
+        if (s != null && (!best || s < best.s)) best = { s, via: i === 0 ? '' : t };
+      });
+      if (best) out.push({ ...it, ...best });
+    }
+    const freq = (k) => shopFreq[k] || 0;
+    // Tippfehler-Treffer nur zeigen, wenn es kaum echte Treffer gibt.
+    const good = out.filter((x) => x.s < 5);
+    const res = good.length >= 3 ? good : out;
+    return res.sort((a, b) => a.s - b.s || freq(b.key) - freq(a.key) || a.key.length - b.key.length || a.key.localeCompare(b.key, 'de')).slice(0, 6);
+  }
+  const onList = (key) => shop.some((s) => !s.done && norm(s.key) === norm(key));
+  function renderSuggest() {
+    const box = $('#shop-suggest');
+    const v = $('#shop-input').value;
+    const p = Core.parseLine(v);
+    const name = p.qty != null ? p.name : v.trim();
+    const focused = document.activeElement === $('#shop-input');
+    let items = suggestItems(name);
+    let head = '';
+    if (!name && focused) {
+      // Leeres Feld: häufig gekaufte Artikel, die gerade nicht auf der Liste stehen
+      items = Object.entries(shopFreq).sort((a, b) => b[1] - a[1]).map(([k]) => k).filter((k) => !onList(k)).slice(0, 8)
+        .map((k) => ({ key: k, cat: (Core.BY_NAME.get(k) || {}).cat || 'Eigene Artikel', s: 0, via: '' }));
+      head = items.length ? 'Häufig gekauft' : '';
+    }
+    if (!items.length && !(name && focused)) { box.innerHTML = ''; box.hidden = true; return; }
+    const exact = items.some((it) => norm(it.key) === norm(name));
+    const label = name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
+    box.hidden = false;
+    box.innerHTML = (head ? `<div class="group-head">${head}</div>` : '') + `<div class="group">${items.map((it, i) => `
+      <button class="row sug ${i === 0 && name && it.s < 5 ? 'top' : ''}" data-sug="${esc(it.key)}" ${onList(it.key) ? 'data-on="1"' : ''}>
+        <span class="row-main"><span class="row-title">${hl(it.key, name)}</span><span class="row-sub">${esc(it.via ? cap(it.via) + ' · ' : '')}${esc(it.cat)}${pantry.has(it.key) ? ' · im Vorrat' : ''}</span></span>
+        ${onList(it.key) ? '<span class="tag">auf der Liste</span>' : icon('plus', 'sug-plus')}
+      </button>`).join('')}
+      ${name && !exact ? `<button class="row sug free" data-free="1"><span class="row-main row-title">„${esc(label)}“ hinzufügen</span>${icon('plus', 'sug-plus')}</button>` : ''}</div>`;
+  }
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  function hl(text, q) {
+    const i = q ? norm(text).indexOf(norm(q)) : -1;
+    if (i < 0) return esc(text);
+    return esc(text.slice(0, i)) + '<b>' + esc(text.slice(i, i + q.length)) + '</b>' + esc(text.slice(i + q.length));
+  }
+  function addShopItem(key, amountFrom) {
+    if (onList(key) && !amountFrom) { toast(`${key} steht schon auf der Liste`); return; }
+    const p = amountFrom ? Core.parseLine(amountFrom) : null;
+    const line = p && p.qty != null ? `${Core.fmtNum(p.qty, p.unit)}${p.qty2 != null ? '-' + Core.fmtNum(p.qty2, p.unit) : ''} ${p.unit || ''} ${key}`.replace(/\s+/g, ' ') : key;
+    const r = Core.resolve(line);
+    if (r.known && norm(r.key) === norm(key)) addToShop([line], '');
+    else { shop.push({ id: uid(), key, known: false, amounts: p && p.qty != null ? [[Core.fmtNum(p.qty, p.unit), p.unit].filter(Boolean).join(' ')] : [], from: [], done: false }); save(); updateBadge(); }
+    shopFreq[key] = (shopFreq[key] || 0) + 1; save();
+  }
+  function finishAdd() {
+    const inp = $('#shop-input');
+    inp.value = ''; renderShop(); renderSuggest(); inp.focus();
+  }
   $('#shop-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('#shop-input').value.trim(); if (!v) return;
-    const r = Core.resolve(v);
-    if (r.known) addToShop([v], '');
-    else { shop.push({ id: uid(), key: v, known: false, amounts: [], from: [], done: false }); save(); }
-    $('#shop-input').value = ''; renderShop();
+    const p = Core.parseLine(v);
+    const name = p.qty != null ? p.name : v;
+    // Eingabetaste übernimmt den besten Vorschlag, wenn er gut passt (kein reiner Tippfehler-Treffer).
+    const top = suggestItems(name)[0];
+    if (top && top.s < 5) addShopItem(top.key, p.qty != null ? v : null);
+    else {
+      const r = Core.resolve(v);
+      addShopItem(r.known ? r.key : cap(name), p.qty != null ? v : null);
+    }
+    finishAdd();
+  });
+  $('#shop-input').addEventListener('input', debounce(renderSuggest, 60));
+  $('#shop-input').addEventListener('focus', renderSuggest);
+  $('#shop-input').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#shop-input')) renderSuggest(); }, 150));
+  // Tastatur offen lassen, damit man mehrere Artikel hintereinander eintragen kann.
+  $('#shop-suggest').addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  $('#shop-suggest').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const v = $('#shop-input').value.trim();
+    const p = Core.parseLine(v);
+    const withAmount = p.qty != null ? v : null;
+    if (b.dataset.sug) {
+      if (b.dataset.on && !withAmount) { toast(`${b.dataset.sug} steht schon auf der Liste`); return; }
+      addShopItem(b.dataset.sug, withAmount);
+    } else if (b.dataset.free) {
+      addShopItem(cap(p.qty != null ? p.name : v), withAmount);
+    }
+    finishAdd();
   });
   $('#shop-list').addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -1255,7 +1376,7 @@
     if (a === 'wipe') actionSheet('Eigene Rezepte, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht. Tipp: Vorher ein Backup exportieren.', [{
       label: 'Alles löschen', danger: true, fn: async () => {
         for (const r of own) if (r.photo) await photoDel(r.id);
-        pantry.clear(); own = []; fav.clear(); shop = []; soon.clear(); plan = []; hist = {}; save(); renderMore(); updateBadge(); toast('Alle Daten gelöscht');
+        pantry.clear(); own = []; fav.clear(); shop = []; shopFreq = {}; soon.clear(); plan = []; hist = {}; save(); renderMore(); updateBadge(); toast('Alle Daten gelöscht');
       }
     }]);
   });
@@ -1263,7 +1384,7 @@
   async function exportBackup() {
     const photos = {};
     for (const r of own) if (r.photo) { const b = await photoGet(r.id); if (b) photos[r.id] = await blobToDataUrl(b); }
-    const data = { app: 'was-koche-ich', v: 2, exported: new Date().toISOString(), pantry: [...pantry], own, fav: [...fav], shop, soon: [...soon], plan, planServ, hist, photos };
+    const data = { app: 'was-koche-ich', v: 2, exported: new Date().toISOString(), pantry: [...pantry], own, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist, photos };
     const name = `kochen-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
     try {
@@ -1289,6 +1410,7 @@
         }
         (d.fav || []).forEach((x) => fav.add(String(x)));
         (d.pantry || []).forEach((x) => pantry.add(String(x)));
+        if (d.shopFreq && typeof d.shopFreq === 'object') for (const [k, n] of Object.entries(d.shopFreq)) shopFreq[k] = Math.max(shopFreq[k] || 0, +n || 0);
         (d.soon || []).forEach((x) => { if (pantry.has(String(x))) soon.add(String(x)); });
         for (const p of d.plan || []) if (p && p.id && /^\d{4}-\d\d-\d\d$/.test(p.date) && !plan.some((x) => x.id === p.id)) plan.push({ id: String(p.id), date: p.date, rid: String(p.rid) });
         if (d.hist && typeof d.hist === 'object') {

@@ -18,7 +18,7 @@ In Safari öffnen → Teilen → **Zum Home-Bildschirm**.
 - **Wochenplan:** Rezepte auf Tage legen und mit einem Tipp eine Einkaufsliste erstellen, in der gleiche Zutaten zusammengerechnet und Vorhandenes weggelassen wird.
 - **Eigene Rezepte:** von Hand anlegen, optional mit Foto, oder Sammlungsrezepte kopieren und anpassen.
 - **Rezept aus Foto oder Text:** Text mit der iPhone-Texterkennung (Live Text) kopieren und einfügen. Die App teilt ihn in Titel, Portionen, Zeit, Zutaten und Schritte auf, danach prüfst du kurz und sicherst.
-- **Einkaufsliste:** nach Kategorien sortiert, abhaken, Erledigtes in den Vorrat übernehmen.
+- **Einkaufsliste:** Vorschläge schon beim Tippen („dos“ → Dosentomaten, tippfehlertolerant), häufig gekaufte Artikel mit einem Tipp. Nach Kategorien sortiert, abhaken, Erledigtes in den Vorrat übernehmen.
 - **Backup:** Export und Import als Datei, z. B. per AirDrop vom iPhone aufs iPad.
 
 ## Aufbau
