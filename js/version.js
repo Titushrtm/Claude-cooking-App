@@ -1,9 +1,10 @@
 // Einzige Stelle für die Versionsnummer. Wird von der App und vom Service Worker gelesen.
 // Bei jedem Update: Nummer erhöhen und oben in APP_CHANGES einen Eintrag ergänzen.
 (function (g) {
-  g.APP_VERSION = '3.0';
+  g.APP_VERSION = '3.1';
   g.APP_DATE = '22.12.2026';
   g.APP_CHANGES = [
+    ['3.1', '22.12.2026', 'Vorschläge direkt im Vorrat („Damit kannst du kochen“), schwebende Anzeige beim Scrollen, einfachste Rezepte zuerst'],
     ['3.0', '22.12.2026', 'Neues Design im Kochbuch-Stil: Startseite „Heute“, gezeichnete Rezeptbilder, Bildkarten, eigener Vorrat-Tab, warmer Dunkelmodus, neues App-Icon'],
     ['2.3', '22.12.2026', 'Automatische Updates ohne Neuinstallation, Versionsanzeige unter „Mehr“'],
     ['2.2', '21.12.2026', 'Einkaufsliste: Vorschläge beim Tippen („dos“ → Dosentomaten), häufig gekaufte Artikel'],

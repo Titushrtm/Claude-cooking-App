@@ -188,13 +188,17 @@
     if (view === 'v-shop') renderShop();
     if (view === 'v-more') renderMore();
   }
-  function onScroll() { $('#topbar').classList.toggle('scrolled', window.scrollY > 36); }
+  function onScroll() { $('#topbar').classList.toggle('scrolled', window.scrollY > 36); updatePill(); }
   window.addEventListener('scroll', onScroll, { passive: true });
   $('#topbar-actions').addEventListener('click', (e) => {
     if (e.target.closest('#btn-add')) addMenu();
     if (e.target.closest('#btn-settings')) showView('v-more');
   });
-  document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) showView(g.dataset.goto); });
+  document.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-goto]'); if (!g) return;
+    showView(g.dataset.goto);
+    if (g.dataset.anchor) { const t = $('#' + g.dataset.anchor); if (t) window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY - 70); }
+  });
 
   // Overlays (Detail, Blätter, Kochmodus) liegen auf dem Verlauf, damit "Zurück" funktioniert.
   const stack = [];
@@ -276,7 +280,38 @@
     return false;
   }
 
+  // Vorschläge direkt im Vorrat: was mit der Auswahl am einfachsten geht
+  function renderPantryIdeas() {
+    const el = $('#pantry-ideas'); if (!el) return;
+    $('#pi-pill').dataset.label = '';
+    if (!pantry.size || pantryQuery.trim()) { el.innerHTML = ''; updatePill(); return; }
+    const ideas = computeIdeas({});
+    const n0 = ideas.filter((m) => !m.missing.length).length;
+    const n1 = ideas.filter((m) => m.missing.length === 1).length;
+    if (!ideas.length) {
+      el.innerHTML = `<div class="pi-box"><div class="pi-head"><div><strong>Noch kein Rezept passt</strong><span>Wähle noch ein paar Zutaten aus.</span></div></div></div>`;
+      updatePill(); return;
+    }
+    $('#pi-pill').dataset.label = n0 ? `${n0} ${n0 === 1 ? 'Rezept' : 'Rezepte'} sofort kochbar` : `${ideas.length} Rezepte fast kochbar`;
+    const sub = [n0 ? `${n0} sofort kochbar` : '', n1 ? `bei ${n1} fehlt 1 Zutat` : ''].filter(Boolean).join(' · ') || `${ideas.length} mit 2 fehlenden Zutaten`;
+    el.innerHTML = `<div class="pi-box">
+      <div class="pi-head"><div><strong>Damit kannst du kochen</strong><span>${sub}</span></div>
+        <button class="pi-all" data-goto="v-today" data-anchor="ideas-wrap">Alle</button></div>
+      <div class="pi-strip">${ideas.slice(0, 10).map((m) => card(m.recipe, m)).join('')}</div>
+    </div>`;
+    updatePill();
+  }
+  // Schwebende Anzeige, sobald die Vorschläge oben aus dem Bild gescrollt sind
+  function updatePill() {
+    const pill = $('#pi-pill'), box = $('#pantry-ideas .pi-box'), label = pill.dataset.label;
+    const timers = !$('#timer-dock').hidden;
+    const show = view === 'v-pantry' && label && box && !timers && box.getBoundingClientRect().bottom < 60;
+    pill.hidden = !show;
+    if (show) pill.innerHTML = `${icon('sun')}<span>${label}</span><b>Ansehen</b>`;
+  }
+
   function renderPantry() {
+    renderPantryIdeas();
     const el = $('#pantry');
     const q = norm(pantryQuery);
     if (q) {
@@ -399,7 +434,8 @@
   function computeIdeas(filter = ideaFilter) {
     return all().filter((r) => passes(r, filter)).map((r) => withSoon(Core.match(r, pantry)))
       .filter((m) => m.used > 0 && m.missing.length <= 2)
-      .sort((a, b) => a.missing.length - b.missing.length || (b.used / b.total) - (a.used / a.total) || b.used - a.used || (b.recipe.own - a.recipe.own));
+      // Am einfachsten zuerst: wenig fehlt, dann wenige Zutaten, dann kurze Zeit
+      .sort((a, b) => a.missing.length - b.missing.length || a.total - b.total || (a.recipe.time || 99) - (b.recipe.time || 99) || (b.recipe.own - a.recipe.own));
   }
 
   // =====================================================================

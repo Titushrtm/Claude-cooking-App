@@ -8,9 +8,9 @@ In Safari öffnen → Teilen → **Zum Home-Bildschirm**.
 ## Funktionen
 - **Heute (Startseite):** Begrüßung, ein Vorschlag für heute (geplantes Rezept, sonst das Beste aus deinem Vorrat, sonst ein Rezept des Tages), Überblick über Vorrat, Woche und Einkaufsliste, „Muss bald weg“ und alle Vorschläge als Bildkarten. Einstellungen über das Zahnrad oben rechts.
 - **Rezeptbilder:** Gezeichnete Skizzen (Tusche mit Aquarell) in `img/r/`. Rezepte ohne Skizze zeigen eine Kachel mit Anfangsbuchstaben, eigene Rezepte ihr Foto.
-- **Vorrat:** Zutaten nach Kategorien (zuklappbar) oder per Suche auswählen. Die Auswahl bleibt gespeichert. Salz, Pfeffer, Öl und Wasser zählen immer als vorhanden.
+- **Vorrat:** Zutaten nach Kategorien (zuklappbar) oder per Suche auswählen. Die Auswahl bleibt gespeichert. Oben im Vorrat steht „Damit kannst du kochen“ mit den einfachsten passenden Rezepten; beim Scrollen zeigt eine schwebende Anzeige, wie viele sofort kochbar sind. Salz, Pfeffer, Öl und Wasser zählen immer als vorhanden.
 - **Was muss weg?** Zutaten im Vorrat gelb markieren. Rezepte, die sie verbrauchen, stehen in den Vorschlägen ganz oben.
-- **Vorschläge:** „Jetzt kochbar“, „Es fehlt 1 Zutat“ und „Es fehlen 2 Zutaten“, filterbar nach vegetarisch, bis 30 Min, Favoriten und eigenen Rezepten. Kräuter und Gewürze zählen nicht als fehlend.
+- **Vorschläge:** „Jetzt kochbar“, „Es fehlt 1 Zutat“ und „Es fehlen 2 Zutaten“, sortiert nach „am einfachsten“ (wenig fehlt, wenige Zutaten, kurze Zeit), filterbar nach vegetarisch, bis 30 Min, Favoriten und eigenen Rezepten. Kräuter und Gewürze zählen nicht als fehlend.
 - **150 deutsche Rezepte** fest eingebaut (offline): Pasta, Hausmannskost, Asiatisch, Mediterran, Suppen, Salate, Vegetarisch, Frühstück, Snacks, Süßes & Backen.
 - **Rezeptliste:** nach Kategorien gruppiert und zuklappbar.
 - **Rezeptdetail:** Portionen umrechnen, Zutaten mit einem Tipp im Vorrat abhaken, Favoriten, fehlende Zutaten auf die Einkaufsliste setzen.

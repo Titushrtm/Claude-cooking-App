@@ -568,3 +568,24 @@ body.has-timers.locked .update-banner { bottom: calc(74px + var(--safe-b)); }
 .cm-step p { font-family: var(--serif); font-weight: 500; }
 .ring-title { font-family: var(--serif); }
 .sheet { background: var(--bg); }
+
+/* ---------- Vorschläge im Vorrat ---------- */
+.pi-box { margin: 6px 0 8px; padding: 14px 0 6px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
+.pi-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 16px 12px; }
+.pi-head strong { display: block; font-family: var(--serif); font-size: 19px; font-weight: 600; }
+.pi-head span { display: block; font-size: 14px; color: var(--label-2); margin-top: 2px; }
+.pi-all { border: 0; background: var(--tint-soft); color: var(--tint); font: 600 15px -apple-system, system-ui, sans-serif; padding: 7px 14px; border-radius: 18px; flex: none; }
+.pi-strip { display: flex; gap: 12px; overflow-x: auto; padding: 0 16px 10px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.pi-strip::-webkit-scrollbar { display: none; }
+.pi-strip .card { flex: 0 0 122px; scroll-snap-align: start; }
+.pi-strip .c-title { font-size: 15px; }
+@media (min-width: 640px) { .pi-strip .card { flex-basis: 168px; } }
+.pi-pill {
+  position: fixed; z-index: 39; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 18px + var(--safe-b) * .6);
+  display: flex; align-items: center; gap: 8px; border: 0; border-radius: 22px; padding: 10px 16px; color: var(--label);
+  font: 500 15px -apple-system, system-ui, sans-serif; white-space: nowrap; animation: pill-in .2s ease-out;
+}
+.pi-pill[hidden] { display: none; }
+.pi-pill svg { width: 18px; height: 18px; color: var(--tint); }
+.pi-pill b { color: var(--tint); font-weight: 600; }
+@keyframes pill-in { from { opacity: 0; transform: translate(-50%, 8px); } }

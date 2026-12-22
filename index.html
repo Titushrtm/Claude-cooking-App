@@ -71,6 +71,7 @@
         <svg><use href="#i-search"/></svg>
         <input type="search" id="pantry-search" placeholder="Zutat suchen" autocomplete="off" enterkeyhint="done">
       </label>
+      <div id="pantry-ideas"></div>
       <div id="pantry"></div>
     </section>
 
@@ -139,6 +140,7 @@
 
   <!-- Laufende Timer (schwebend) und Alarm -->
   <div class="timer-dock" id="timer-dock" hidden></div>
+  <button class="pi-pill glass" id="pi-pill" data-goto="v-today" data-anchor="ideas-wrap" hidden></button>
   <div class="ring-wrap" id="ring" hidden></div>
 
   <div class="update-banner glass" id="update-banner" hidden></div>
