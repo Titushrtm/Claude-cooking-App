@@ -143,19 +143,33 @@
   const dietCache = new Map();
   const diet = (r) => { const k = r.id + '|' + r.ings.join('|'); if (!dietCache.has(k)) dietCache.set(k, Core.dietOf(r)); return dietCache.get(k); };
   const metaLine = (r) => [r.time ? r.time + ' Min' : '', r.cat, r.own ? 'Eigenes' : ''].filter(Boolean).join(' · ');
+  // Bilder: Skizze aus der Sammlung, eigenes Foto oder eine Kachel mit Anfangsbuchstabe
+  const IMGS = new Set(window.RECIPE_IMAGES || []);
+  const CAT_HUE = { 'Pasta': 28, 'Hausmannskost': 18, 'Asiatisch': 4, 'Mediterran': 45, 'Suppen & Eintöpfe': 32, 'Salate & Bowls': 80, 'Vegetarisch': 95, 'Frühstück': 40, 'Snacks': 12, 'Süßes & Backen': 345 };
+  function pic(r, cls = '') {
+    if (r.own && r.photo) return `<span class="pic photo ${cls}"><img data-photo="${esc(r.id)}" alt=""></span>`;
+    const s = !r.own && r.id.slice(2);
+    if (s && IMGS.has(s)) return `<span class="pic ${cls}"><img class="sk" src="img/r/${s}.webp" alt="" loading="lazy" decoding="async"></span>`;
+    const h = CAT_HUE[r.cat] ?? 22;
+    return `<span class="pic ph ${cls}" style="--h:${h}"><span>${esc((r.title || '?').trim().charAt(0).toUpperCase())}</span></span>`;
+  }
+  // Eigene Fotos liegen in IndexedDB und werden nachgeladen, sobald sie im Dokument auftauchen.
+  const fillPhotos = () => $$('img[data-photo]:not([src])').forEach((img) => photoUrl(img.dataset.photo).then((u) => { if (u) img.src = u; else img.closest('.pic').classList.add('ph'); }));
+  new MutationObserver(() => { cancelAnimationFrame(fillPhotos.f); fillPhotos.f = requestAnimationFrame(fillPhotos); }).observe(document.body, { childList: true, subtree: true });
+
   const searchText = new Map();
   const haystack = (r) => { const k = r.id + r.title + r.ings.length; if (!searchText.has(k)) searchText.set(k, norm(r.title + ' ' + r.cat + ' ' + r.ings.map((l) => Core.resolve(l).key).join(' ') + ' ' + r.ings.join(' '))); return searchText.get(k); };
 
   // =====================================================================
   // Navigation: Tabs, Kopfzeile, Overlays mit Zurück-Geste
   // =====================================================================
-  let view = 'v-cook';
+  let view = 'v-today';
   const scrollPos = {};
   function showView(id) {
     scrollPos[view] = window.scrollY;
     view = id;
     $$('.view').forEach((v) => { v.hidden = v.id !== id; });
-    $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.view === id));
+    $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.view === (id === 'v-more' ? 'v-today' : id)));
     renderView();
     window.scrollTo(0, scrollPos[id] || 0);
     onScroll();
@@ -165,8 +179,10 @@
     $('#topbar-title').textContent = $('#' + view).dataset.title;
     const acts = $('#topbar-actions');
     if (view === 'v-recipes') acts.innerHTML = `<button class="btn-glass" id="btn-add" aria-label="Rezept hinzufügen">${icon('plus')}</button>`;
+    else if (view === 'v-today') acts.innerHTML = `<button class="btn-glass" id="btn-settings" aria-label="Einstellungen">${icon('gear')}</button>`;
     else acts.innerHTML = '';
-    if (view === 'v-cook') { renderPantry(); renderIdeas(); }
+    if (view === 'v-today') renderToday();
+    if (view === 'v-pantry') renderPantry();
     if (view === 'v-recipes') renderRecipes();
     if (view === 'v-plan') renderPlan();
     if (view === 'v-shop') renderShop();
@@ -174,7 +190,11 @@
   }
   function onScroll() { $('#topbar').classList.toggle('scrolled', window.scrollY > 36); }
   window.addEventListener('scroll', onScroll, { passive: true });
-  $('#topbar-actions').addEventListener('click', (e) => { if (e.target.closest('#btn-add')) addMenu(); });
+  $('#topbar-actions').addEventListener('click', (e) => {
+    if (e.target.closest('#btn-add')) addMenu();
+    if (e.target.closest('#btn-settings')) showView('v-more');
+  });
+  document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) showView(g.dataset.goto); });
 
   // Overlays (Detail, Blätter, Kochmodus) liegen auf dem Verlauf, damit "Zurück" funktioniert.
   const stack = [];
@@ -259,7 +279,6 @@
   function renderPantry() {
     const el = $('#pantry');
     const q = norm(pantryQuery);
-    $('#seg-pantry-count').textContent = pantry.size ? `(${pantry.size})` : '';
     if (q) {
       const hits = Core.ITEMS.filter((i) => norm(i.name).includes(q)).map((i) => i.name);
       const r = Core.resolve(pantryQuery);
@@ -318,18 +337,12 @@
     }
   });
   $('#pantry-search').addEventListener('input', debounce((e) => { pantryQuery = e.target.value; renderPantry(); }, 120));
-  $('#cook-seg').addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    $$('#cook-seg button').forEach((x) => x.classList.toggle('on', x === b));
-    $('.cook-grid').classList.toggle('ideas', b.dataset.pane === 'ideas');
-    window.scrollTo(0, 0);
-  });
 
   // =====================================================================
   // Vorschläge
   // =====================================================================
   const ideaFilter = { veg: false, quick: false, fav: false, own: false };
-  const ideaLimit = { 0: 25, 1: 25, 2: 25 };
+  const ideaLimit = { 0: 6, 1: 6, 2: 6 };
   const FILTERS = [['veg', 'Vegetarisch'], ['quick', 'Bis 30 Min'], ['fav', 'Favoriten'], ['own', 'Meine Rezepte']];
 
   function passes(r, f) {
@@ -344,6 +357,7 @@
   const cookedCount = (id) => (hist[id] && hist[id].log ? hist[id].log.length : 0);
   const lastCooked = (id) => (cookedCount(id) ? Math.max(...hist[id].log) : 0);
 
+  // Kompakte Zeile mit kleinem Bild (Suche, Wochenplan, Auswahl)
   function recipeRow(r, m) {
     let trail = '', sub = esc(metaLine(r));
     const h = hist[r.id];
@@ -356,9 +370,27 @@
         if (m.missing.length <= 3) sub += `<br>Fehlt: ${esc(m.missing.map((i) => i.key).join(', '))}`;
       }
     }
-    if (fav.has(r.id)) trail = `<svg style="width:16px;height:16px;color:var(--red);fill:currentColor"><use href="#i-heart"/></svg> ` + trail;
-    return `<button class="row" data-open="${esc(r.id)}"><div class="row-main"><div class="row-title">${esc(r.title)}</div><div class="row-sub">${sub}</div></div><div class="row-trail">${trail}</div>${icon('chev', 'chev')}</button>`;
+    if (fav.has(r.id)) trail = `<svg class="fav-dot"><use href="#i-heart"/></svg>` + trail;
+    return `<button class="row rrow" data-open="${esc(r.id)}">${pic(r, 'thumb')}<div class="row-main"><div class="row-title">${esc(r.title)}</div><div class="row-sub">${sub}</div></div><div class="row-trail">${trail}</div></button>`;
   }
+
+  // Bildkarte (Sammlung, Vorschläge)
+  function card(r, m) {
+    let badge = '', note = '';
+    if (m) {
+      badge = m.missing.length ? `<span class="c-badge miss">${m.missing.length === 1 ? '1 fehlt' : m.missing.length + ' fehlen'}</span>` : '<span class="c-badge ok">Alles da</span>';
+      if (m.soonUsed && m.soonUsed.length) note = `<span class="c-note soon-txt">${icon('hourglass')}${esc(m.soonUsed.join(', '))}</span>`;
+      else if (m.missing.length) note = `<span class="c-note">Fehlt: ${esc(m.missing.map((i) => i.key).join(', '))}</span>`;
+    }
+    const h = hist[r.id];
+    const meta = [r.time ? r.time + ' Min' : '', h && h.rating ? `<span class="stars">${stars(h.rating)}</span>` : '', r.own ? 'Eigenes' : ''].filter(Boolean).join(' · ');
+    return `<button class="card" data-open="${esc(r.id)}">
+      <span class="c-pic">${pic(r)}${badge}${fav.has(r.id) ? `<svg class="c-fav"><use href="#i-heart"/></svg>` : ''}</span>
+      <span class="c-title">${esc(r.title)}</span>
+      ${meta ? `<span class="c-meta">${meta}</span>` : ''}${note}
+    </button>`;
+  }
+  const cards = (list) => `<div class="cards">${list.join('')}</div>`;
 
   function withSoon(m) {
     m.soonUsed = [...new Set(m.items.filter((i) => i.have && !i.basic && soon.has(i.key)).map((i) => i.key))];
@@ -370,48 +402,115 @@
       .sort((a, b) => a.missing.length - b.missing.length || (b.used / b.total) - (a.used / a.total) || b.used - a.used || (b.recipe.own - a.recipe.own));
   }
 
-  function renderIdeas() {
-    $('#ideas-filter').innerHTML = FILTERS.map(([k, l]) => `<button class="chip ${ideaFilter[k] ? 'on' : ''}" data-f="${k}">${l}</button>`).join('');
-    const el = $('#ideas');
+  // =====================================================================
+  // Heute: Begrüßung, Vorschlag für heute, Überblick, Vorschläge
+  // =====================================================================
+  const dayHash = () => { const s = isoDay(today0()); let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  function greeting() {
+    const h = new Date().getHours();
+    return h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : h < 22 ? 'Guten Abend' : 'Gute Nacht';
+  }
+  function todayPick(ideas) {
+    const iso = isoDay(today0());
+    const planned = plan.filter((p) => p.date === iso).map((p) => byId(p.rid)).filter(Boolean);
+    const open = planned.find((r) => !cookedOn(r.id, iso));
+    if (open) return { r: open, label: 'Heute geplant', m: pantry.size ? withSoon(Core.match(open, pantry)) : null };
+    if (ideas.length) {
+      const soonFirst = ideas.filter((m) => m.soonUsed.length && !m.missing.length);
+      const best = soonFirst[0] || ideas.filter((m) => !m.missing.length)[dayHash() % Math.max(1, Math.min(5, ideas.filter((m) => !m.missing.length).length))] || ideas[0];
+      return { r: best.recipe, label: best.soonUsed.length ? 'Verbraucht, was weg muss' : best.missing.length ? 'Fast alles da' : 'Kannst du jetzt kochen', m: best };
+    }
+    const pool = COLL.filter((r) => IMGS.has(r.id.slice(2)));
+    const r = (pool.length ? pool : COLL)[dayHash() % (pool.length || COLL.length)];
+    return { r, label: 'Rezept des Tages', m: null };
+  }
+
+  function renderToday() {
+    const el = $('#today');
+    const now = new Date();
+    const ideas = pantry.size ? computeIdeas() : [];
+    const pick = todayPick(ideas);
+    const { r, m } = pick;
+    const status = m ? (m.missing.length ? `<span class="badge miss">${m.missing.length === 1 ? '1 Zutat fehlt' : m.missing.length + ' Zutaten fehlen'}</span>` : '<span class="badge ok">Alles da</span>') : '';
+    const todayIso = isoDay(today0());
+    const upcoming = plan.filter((p) => p.date >= todayIso && p.date <= isoDay(addDays(today0(), 6))).sort((a, b) => a.date.localeCompare(b.date)).map((p) => ({ p, r: byId(p.rid) })).filter((x) => x.r);
+    const openShop = shop.filter((s) => !s.done).length;
+
+    let html = `
+      <header class="t-head">
+        <div class="t-date">${DAYS[now.getDay()]}, ${now.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</div>
+        <h1 class="large-title t-greet">${greeting()}</h1>
+      </header>
+      <button class="t-hero" data-open="${esc(r.id)}">
+        <span class="t-hero-pic">${pic(r)}</span>
+        <span class="t-hero-body">
+          <span class="eyebrow">${esc(pick.label)}</span>
+          <span class="t-hero-title">${esc(r.title)}</span>
+          <span class="t-hero-meta">${[r.time ? `${icon('clock')}${r.time} Min` : '', esc(r.cat)].filter(Boolean).join('<i>·</i>')}</span>
+          ${status ? `<span class="t-hero-status">${status}</span>` : ''}
+          ${m && m.missing.length ? `<span class="t-hero-miss">Fehlt: ${esc(m.missing.map((i) => i.key).join(', '))}</span>` : ''}
+        </span>
+      </button>
+      <div class="tiles">
+        <button class="tile" data-goto="v-pantry">${icon('jar')}<b>${pantry.size}</b><span>${pantry.size === 1 ? 'Zutat' : 'Zutaten'} im Vorrat</span></button>
+        <button class="tile" data-goto="v-plan">${icon('cal')}<b>${upcoming.length}</b><span>diese Woche geplant</span></button>
+        <button class="tile" data-goto="v-shop">${icon('cart')}<b>${openShop}</b><span>auf der Einkaufsliste</span></button>
+      </div>`;
+
+    if (soon.size) {
+      html += `<h2 class="sec soon-head"><span>${icon('hourglass')}Muss bald weg</span><button data-goto="v-pantry">Bearbeiten</button></h2>
+        <div class="soon-chips">${[...soon].map((k) => `<span class="chip on soon">${esc(k)}</span>`).join('')}</div>`;
+    }
+    const later = upcoming.filter((x) => x.p.date > todayIso || x.r.id !== r.id).slice(0, 4);
+    if (later.length) {
+      html += `<h2 class="sec"><span>Als Nächstes geplant</span><button data-goto="v-plan">Woche</button></h2>
+        <div class="group">${later.map(({ p, r: x }) => `<button class="row rrow" data-open="${esc(x.id)}">${pic(x, 'thumb')}<div class="row-main"><div class="row-title">${esc(x.title)}</div><div class="row-sub">${dayLabel(fromIso(p.date))}${x.time ? ' · ' + x.time + ' Min' : ''}</div></div>${icon('chev', 'chev')}</button>`).join('')}</div>`;
+    }
+    html += '<div id="ideas-wrap"><div class="chips-row" id="ideas-filter"></div><div id="ideas"></div></div>';
+    el.innerHTML = html;
+    renderIdeas(ideas);
+  }
+
+  function renderIdeas(pre) {
+    const el = $('#ideas'); if (!el || view !== 'v-today') return;
     if (!pantry.size) {
-      $('#seg-ideas-count').textContent = '';
-      el.innerHTML = `<div class="empty"><strong>Was hast du da?</strong>Wähle unter „Vorrat“ die Zutaten aus, die du zu Hause hast. Hier erscheinen dann passende Rezepte.<br><button class="btn" data-goto-pantry>Zutaten auswählen</button></div>`;
+      $('#ideas-filter').innerHTML = '';
+      const browse = COLL.filter((r) => IMGS.has(r.id.slice(2)));
+      const start = dayHash() % Math.max(1, browse.length);
+      const six = [...browse.slice(start), ...browse.slice(0, start)].slice(0, 6);
+      el.innerHTML = `<div class="cta">
+          <div class="cta-txt"><strong>Was hast du zu Hause?</strong>Wähle deine Zutaten aus, dann zeigt dir die App, was du daraus kochen kannst.</div>
+          <button class="btn" data-goto="v-pantry">${icon('jar')}Vorrat auswählen</button>
+        </div>
+        <h2 class="sec"><span>Zum Stöbern</span><button data-goto="v-recipes">Alle Rezepte</button></h2>${cards(six.map((r) => card(r)))}`;
       return;
     }
-    const ideas = computeIdeas();
-    $('#seg-ideas-count').textContent = `(${ideas.length})`;
+    $('#ideas-filter').innerHTML = FILTERS.map(([k, l]) => `<button class="chip ${ideaFilter[k] ? 'on' : ''}" data-f="${k}">${l}</button>`).join('');
+    const ideas = Array.isArray(pre) ? pre : computeIdeas();
     if (!ideas.length) {
-      el.innerHTML = `<div class="empty"><strong>Noch nichts Passendes</strong>Wähle ein paar Zutaten mehr aus${Object.values(ideaFilter).some(Boolean) ? ' oder entferne Filter' : ''}. Angezeigt werden Rezepte, bei denen höchstens 2 Zutaten fehlen.</div>`;
+      el.innerHTML = `<div class="empty"><strong>Noch nichts Passendes</strong>Wähle ein paar Zutaten mehr aus${Object.values(ideaFilter).some(Boolean) ? ' oder entferne Filter' : ''}. Angezeigt werden Rezepte, bei denen höchstens 2 Zutaten fehlen.<br><button class="btn" data-goto="v-pantry">Zum Vorrat</button></div>`;
       return;
     }
-    // Rezepte, die Zutaten verbrauchen, die bald weg müssen, kommen ganz nach oben.
     let html = '';
     const top = soon.size
-      ? ideas.filter((m) => m.soonUsed.length).sort((a, b) => b.soonUsed.length - a.soonUsed.length || a.missing.length - b.missing.length).slice(0, 8)
+      ? ideas.filter((m) => m.soonUsed.length).sort((a, b) => b.soonUsed.length - a.soonUsed.length || a.missing.length - b.missing.length).slice(0, 6)
       : [];
     const topSet = new Set(top);
-    if (top.length) {
-      html += `<div class="group-head soon-head"><span>${icon('hourglass')}Muss bald weg</span><span>${top.length}</span></div>
-        <div class="group soon-group">${top.map((m) => recipeRow(m.recipe, m)).join('')}</div>`;
-    } else if (soon.size) {
-      html += `<p class="group-foot" style="margin-top:4px">Für ${esc([...soon].join(', '))} gibt es gerade kein passendes Rezept mit höchstens 2 fehlenden Zutaten.</p>`;
-    }
+    if (top.length) html += `<h2 class="sec soon-head"><span>${icon('hourglass')}Verbraucht, was weg muss</span><span class="cnt">${top.length}</span></h2>${cards(top.map((m) => card(m.recipe, m)))}`;
     const rest = ideas.filter((m) => !topSet.has(m));
     const groups = [[0, 'Jetzt kochbar'], [1, 'Es fehlt 1 Zutat'], [2, 'Es fehlen 2 Zutaten']];
     html += groups.map(([n, label]) => {
       const list = rest.filter((m) => m.missing.length === n);
       if (!list.length) return '';
       const shown = list.slice(0, ideaLimit[n]);
-      return `<div class="group-head"><span>${label}</span><span>${list.length}</span></div>
-        <div class="group">${shown.map((m) => recipeRow(m.recipe, m)).join('')}</div>
+      return `<h2 class="sec"><span>${label}</span><span class="cnt">${list.length}</span></h2>${cards(shown.map((m) => card(m.recipe, m)))}
         ${list.length > shown.length ? `<button class="more-btn" data-more="${n}">${list.length - shown.length} weitere anzeigen</button>` : ''}`;
     }).join('');
     el.innerHTML = html + '<p class="group-foot">Kräuter und Gewürze zählen nicht als fehlend – sie stehen aber im Rezept.</p>';
   }
-  $('#ideas-filter').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (b) { ideaFilter[b.dataset.f] = !ideaFilter[b.dataset.f]; renderIdeas(); } });
-  $('#ideas').addEventListener('click', (e) => {
-    const more = e.target.closest('[data-more]'); if (more) { ideaLimit[more.dataset.more] += 50; renderIdeas(); return; }
-    if (e.target.closest('[data-goto-pantry]')) { $('#cook-seg button[data-pane="pantry"]').click(); return; }
+  $('#today').addEventListener('click', (e) => {
+    const f = e.target.closest('#ideas-filter [data-f]'); if (f) { ideaFilter[f.dataset.f] = !ideaFilter[f.dataset.f]; renderIdeas(); return; }
+    const more = e.target.closest('[data-more]'); if (more) { ideaLimit[more.dataset.more] += 12; renderIdeas(); }
   });
 
   // =====================================================================
@@ -446,12 +545,14 @@
     const filtered = q || recFilter.cat || REC_TOGGLES.some(([k]) => recFilter[k]);
     if (filtered) {
       const sorted = recFilter.cooked ? [...list].sort((a, b) => lastCooked(b.id) - lastCooked(a.id)) : list;
-      el.innerHTML = `<div class="group-head"><span>${list.length} ${list.length === 1 ? 'Rezept' : 'Rezepte'}</span></div><div class="group">${sorted.map((r) => recipeRow(r, match(r))).join('')}</div>`;
+      const head = `<div class="group-head first"><span>${list.length} ${list.length === 1 ? 'Rezept' : 'Rezepte'}</span></div>`;
+      // Textsuche: kompakte Zeilen; nur Filter: Bildkarten
+      el.innerHTML = head + (q ? `<div class="group">${sorted.map((r) => recipeRow(r, match(r))).join('')}</div>` : cards(sorted.map((r) => card(r, match(r)))));
       return;
     }
     const sections = recipeSections(list).filter(([, l]) => l.length);
-    el.innerHTML = `<div class="group-head sub first"><span>${list.length} Rezepte</span>${foldAll('r', sections.map(([c]) => c))}</div>` +
-      sections.map(([c, l]) => foldHead('r', c, l.length) + (folded.r.has(c) ? '' : `<div class="group">${l.map((r) => recipeRow(r, match(r))).join('')}</div>`)).join('');
+    el.innerHTML = `<div class="group-head first"><span>${list.length} Rezepte</span>${foldAll('r', sections.map(([c]) => c))}</div>` +
+      sections.map(([c, l]) => foldHead('r', c, l.length) + (folded.r.has(c) ? '' : cards(l.map((r) => card(r, match(r)))))).join('');
   }
   $('#recipe-search').addEventListener('input', debounce((e) => { recipeQuery = e.target.value; renderRecipes(); }, 150));
   $('#recipe-filter').addEventListener('click', (e) => {
@@ -526,13 +627,13 @@
         </div>
       </div>
       <div class="page-body">
-        ${r.photo ? '<img class="hero" id="hero" alt="">' : ''}
+        <div class="d-hero">${pic(r)}</div>
+        <div class="d-cat">${esc(r.own ? 'Eigenes Rezept' : r.cat)}</div>
         <h1 class="d-title">${esc(r.title)}</h1>
         <div class="d-meta">
           ${r.time ? `<span>${icon('clock')}${r.time} Min</span>` : ''}
-          <span>${esc(r.cat)}</span>
+          ${r.serv ? `<span>${r.serv} ${r.serv === 1 ? 'Portion' : 'Portionen'}</span>` : ''}
           ${d.vegan ? '<span>vegan</span>' : d.veg ? '<span>vegetarisch</span>' : ''}
-          ${r.own ? '<span>Eigenes Rezept</span>' : ''}
         </div>
         ${status}
         ${histHtml}
@@ -557,7 +658,6 @@
           </div>
         </div>
       </div>`;
-    if (r.photo) photoUrl(r.id).then((u) => { const h = $('#hero'); if (h && u) h.src = u; else if (h) h.remove(); });
   }
 
   $('#detail').addEventListener('click', (e) => {
@@ -930,7 +1030,7 @@
       html += `<div class="group ${past ? 'past' : ''}">${items.length ? items.map(({ p, r }) => {
         const m = pantry.size ? Core.match(r, pantry) : null;
         const sub = [r.time ? r.time + ' Min' : '', cookedOn(r.id, iso) ? '<span class="ok-txt">gekocht</span>' : m && m.missing.length ? `fehlt: ${esc(m.missing.map((x) => x.key).slice(0, 3).join(', '))}${m.missing.length > 3 ? ' …' : ''}` : m ? '<span class="ok-txt">alles da</span>' : ''].filter(Boolean).join(' · ');
-        return `<div class="row plan-row" data-open="${esc(r.id)}" role="button">
+        return `<div class="row plan-row rrow" data-open="${esc(r.id)}" role="button">${pic(r, 'thumb')}
           <div class="row-main"><div class="row-title">${esc(r.title)}</div>${sub ? `<div class="row-sub">${sub}</div>` : ''}</div>
           <button class="del" data-noopen data-pdel="${esc(p.id)}" aria-label="Entfernen">${icon('x')}</button></div>`;
       }).join('') : `<button class="row muted" data-padd="${iso}">${past ? 'Nichts geplant' : 'Noch nichts geplant'}</button>`}</div>`;
@@ -989,7 +1089,7 @@
   }
   function renderPicker(q) {
     const el = $('#pk-list'); if (!el) return;
-    const row = (r, m) => `<button class="row" data-pick="${esc(r.id)}"><div class="row-main"><div class="row-title">${esc(r.title)}</div><div class="row-sub">${esc(metaLine(r))}${m ? (m.missing.length ? ` · fehlt: ${esc(m.missing.map((i) => i.key).join(', '))}` : ' · alles da') : ''}</div></div>${icon('plus', 'chev')}</button>`;
+    const row = (r, m) => `<button class="row rrow" data-pick="${esc(r.id)}">${pic(r, 'thumb')}<div class="row-main"><div class="row-title">${esc(r.title)}</div><div class="row-sub">${esc(metaLine(r))}${m ? (m.missing.length ? ` · fehlt: ${esc(m.missing.map((i) => i.key).join(', '))}` : ' · alles da') : ''}</div></div>${icon('plus', 'chev')}</button>`;
     const words = norm(q).split(/\s+/).filter(Boolean);
     if (words.length) {
       const list = all().filter((r) => words.every((w) => haystack(r).includes(w)));
@@ -1349,7 +1449,7 @@
     const recent = all().filter((r) => cookedCount(r.id)).sort((a, b) => lastCooked(b.id) - lastCooked(a.id)).slice(0, 8);
     $('#more').innerHTML = `
       ${recent.length ? `<div class="group-head">Zuletzt gekocht</div>
-      <div class="group">${recent.map((r) => `<button class="row" data-open="${esc(r.id)}"><div class="row-main"><div class="row-title">${esc(r.title)}</div><div class="row-sub">${relDay(lastCooked(r.id))}${cookedCount(r.id) > 1 ? ` · ${cookedCount(r.id)}× gekocht` : ''}${hist[r.id].rating ? ` · <span class="stars">${stars(hist[r.id].rating)}</span>` : ''}</div></div>${icon('chev', 'chev')}</button>`).join('')}</div>` : ''}
+      <div class="group">${recent.map((r) => `<button class="row rrow" data-open="${esc(r.id)}">${pic(r, 'thumb')}<div class="row-main"><div class="row-title">${esc(r.title)}</div><div class="row-sub">${relDay(lastCooked(r.id))}${cookedCount(r.id) > 1 ? ` · ${cookedCount(r.id)}× gekocht` : ''}${hist[r.id].rating ? ` · <span class="stars">${stars(hist[r.id].rating)}</span>` : ''}</div></div>${icon('chev', 'chev')}</button>`).join('')}</div>` : ''}
       <div class="group-head">Rezepte</div>
       <div class="group">
         <button class="row" data-m="import"><span class="ico-box">${icon('paste')}</span><span class="row-main row-title">Rezept aus Foto oder Text einfügen</span>${icon('chev', 'chev')}</button>
@@ -1452,7 +1552,7 @@
   let swReg = null, pendingVersion = null;
   const busy = () => stack.length > 0 || cook || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   // Erst alle App-Dateien frisch vom Server holen (überschreibt den Browser-Cache), dann neu laden.
-  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/app.js'];
+  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/app.js'];
   let applying = false;
   async function applyUpdate() {
     if (applying) return; applying = true;
@@ -1501,7 +1601,6 @@
   migrateV1();
   updateBadge();
   renderTimers(); tick();
-  showView('v-cook');
-  if (pantry.size) $('#cook-seg button[data-pane="ideas"]').click();
+  showView('v-today');
   setupUpdates();
 })();

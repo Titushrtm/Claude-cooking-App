@@ -2,7 +2,7 @@
 // Die Versionsnummer kommt aus js/version.js – ändert sie sich, installiert sich der neue Worker sofort.
 importScripts('js/version.js');
 const CACHE = 'kochen-' + self.APP_VERSION;
-const SHELL = ['./', 'index.html', 'styles.css', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/app.js', 'manifest.json', 'icon-180.png', 'icon-192.png'];
+const SHELL = ['./', 'index.html', 'styles.css', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/app.js', 'manifest.json', 'icon-180.png', 'icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));

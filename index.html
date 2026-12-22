@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Was koche ich?</title>
-  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1d1714" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -46,6 +46,9 @@
       <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5s8 4 8 8.5"/></symbol>
       <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V10M10 3h4M18.5 7l1.2-1.2"/></symbol>
       <symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.8 2.8L16.2 9.5"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></symbol>
+      <symbol id="i-jar" viewBox="0 0 24 24"><path d="M8 3.5h8M8.5 3.5v2.2C6.4 6.6 5.5 8 5.5 10v8a2.5 2.5 0 0 0 2.5 2.5h8a2.5 2.5 0 0 0 2.5-2.5v-8c0-2-.9-3.4-3-4.3V3.5"/><path d="M5.5 12h13"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8l1.6 2.3 2.7-.7.6 2.7 2.6 1-1 2.6L20.6 12l-2.1 1.9 1 2.6-2.6 1-.6 2.7-2.7-.7L12 21.2l-1.6-2.3-2.7.7-.6-2.7-2.6-1 1-2.6L3.4 12l2.1-1.9-1-2.6 2.6-1 .6-2.7 2.7.7Z"/></symbol>
     </defs>
   </svg>
 
@@ -56,26 +59,19 @@
   </header>
 
   <main id="main">
-    <!-- Kochen -->
-    <section class="view" id="v-cook" data-title="Kochen">
-      <h1 class="large-title">Kochen</h1>
-      <div class="segmented" id="cook-seg" role="tablist">
-        <button class="on" data-pane="pantry" role="tab">Vorrat <span id="seg-pantry-count"></span></button>
-        <button data-pane="ideas" role="tab">Vorschläge <span id="seg-ideas-count"></span></button>
-      </div>
-      <div class="cook-grid">
-        <div class="pane" id="pane-pantry">
-          <label class="search">
-            <svg><use href="#i-search"/></svg>
-            <input type="search" id="pantry-search" placeholder="Zutat suchen" autocomplete="off" enterkeyhint="done">
-          </label>
-          <div id="pantry"></div>
-        </div>
-        <div class="pane" id="pane-ideas">
-          <div class="chips-row" id="ideas-filter"></div>
-          <div id="ideas"></div>
-        </div>
-      </div>
+    <!-- Heute -->
+    <section class="view" id="v-today" data-title="Heute">
+      <div id="today"></div>
+    </section>
+
+    <!-- Vorrat -->
+    <section class="view" id="v-pantry" data-title="Vorrat" hidden>
+      <h1 class="large-title">Vorrat</h1>
+      <label class="search">
+        <svg><use href="#i-search"/></svg>
+        <input type="search" id="pantry-search" placeholder="Zutat suchen" autocomplete="off" enterkeyhint="done">
+      </label>
+      <div id="pantry"></div>
     </section>
 
     <!-- Rezepte -->
@@ -107,19 +103,20 @@
     </section>
 
     <!-- Mehr -->
-    <section class="view" id="v-more" data-title="Mehr" hidden>
-      <h1 class="large-title">Mehr</h1>
+    <section class="view" id="v-more" data-title="Einstellungen" hidden>
+      <button class="back-link" data-goto="v-today"><svg><use href="#i-back"/></svg>Heute</button>
+      <h1 class="large-title">Einstellungen</h1>
       <div id="more"></div>
     </section>
   </main>
 
   <!-- Tab-Leiste (Glas) -->
   <nav class="tabbar glass" id="tabbar">
-    <button data-view="v-cook" class="on"><svg><use href="#i-pot"/></svg><span>Kochen</span></button>
+    <button data-view="v-today" class="on"><svg><use href="#i-sun"/></svg><span>Heute</span></button>
+    <button data-view="v-pantry"><svg><use href="#i-jar"/></svg><span>Vorrat</span></button>
     <button data-view="v-recipes"><svg><use href="#i-book"/></svg><span>Rezepte</span></button>
     <button data-view="v-plan"><svg><use href="#i-cal"/></svg><span>Woche</span></button>
     <button data-view="v-shop"><svg><use href="#i-cart"/></svg><span>Einkauf</span><b class="tab-badge" id="shop-badge" hidden></b></button>
-    <button data-view="v-more"><svg><use href="#i-more"/></svg><span>Mehr</span></button>
   </nav>
 
   <!-- Rezeptdetail (Seite von rechts) -->
@@ -156,6 +153,7 @@
   <script src="js/recipes-1.js"></script>
   <script src="js/recipes-2.js"></script>
   <script src="js/recipes-3.js"></script>
+  <script src="js/images.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
