@@ -21,7 +21,13 @@ In Safari öffnen → Teilen → **Zum Home-Bildschirm**.
 - **Einkaufsliste:** Vorschläge schon beim Tippen („dos“ → Dosentomaten, tippfehlertolerant), häufig gekaufte Artikel mit einem Tipp. Nach Kategorien sortiert, abhaken, Erledigtes in den Vorrat übernehmen.
 - **Backup:** Export und Import als Datei, z. B. per AirDrop vom iPhone aufs iPad.
 
+## Versionen und Updates
+- Die Versionsnummer steht nur in `js/version.js` (dort auch die Änderungsliste „Was ist neu“). Bei jedem Update wird sie erhöht.
+- Die App prüft beim Start, beim Zurückkehren aus dem Hintergrund und alle 30 Minuten, ob es eine neue Version gibt, und lädt sie automatisch. Ist gerade ein Rezept, Formular oder der Kochmodus offen, erscheint stattdessen „Aktualisieren“, und das Update wird nach dem Schließen eingespielt.
+- Unter „Mehr“ stehen die installierte Version, „Was ist neu“ und „Nach Updates suchen“.
+
 ## Aufbau
+- `js/version.js`: Versionsnummer und Änderungsliste
 - `js/catalog.js`: Zutatenkatalog mit Synonymen (z. B. „Hähnchenbrustfilet“ → Hähnchen)
 - `js/core.js`: Zutaten erkennen, Mengen umrechnen, eingefügten Text aufteilen, Rezepte abgleichen (ohne DOM, auch in Node testbar)
 - `js/recipes-*.js`: Rezeptsammlung

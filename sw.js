@@ -1,11 +1,23 @@
-// Netzwerk zuerst, offline aus dem Cache. So gibt es nach Updates nie veraltete Dateien.
-const CACHE = 'kochen-v4';
-const SHELL = ['./', 'index.html', 'styles.css', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/app.js', 'manifest.json', 'icon-180.png', 'icon-192.png'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))); self.clients.claim(); });
+// Service Worker: immer zuerst das Netz fragen (am HTTP-Cache vorbei), offline aus dem Cache.
+// Die Versionsnummer kommt aus js/version.js – ändert sie sich, installiert sich der neue Worker sofort.
+importScripts('js/version.js');
+const CACHE = 'kochen-' + self.APP_VERSION;
+const SHELL = ['./', 'index.html', 'styles.css', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/app.js', 'manifest.json', 'icon-180.png', 'icon-192.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));
+  self.skipWaiting();
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); } return r; })
-    .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html'))));
+  // cache: 'no-cache' = beim Server nachfragen, ob es eine neuere Datei gibt (GitHub Pages cacht sonst 10 Minuten).
+  const fresh = e.request.mode === 'navigate' ? new Request(url.href, { cache: 'no-cache' }) : new Request(e.request, { cache: 'no-cache' });
+  e.respondWith(fetch(fresh).then((r) => {
+    if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+    return r;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html'))));
 });

@@ -1,0 +1,13 @@
+// Einzige Stelle für die Versionsnummer. Wird von der App und vom Service Worker gelesen.
+// Bei jedem Update: Nummer erhöhen und oben in APP_CHANGES einen Eintrag ergänzen.
+(function (g) {
+  g.APP_VERSION = '2.3';
+  g.APP_DATE = '22.12.2026';
+  g.APP_CHANGES = [
+    ['2.3', '22.12.2026', 'Automatische Updates ohne Neuinstallation, Versionsanzeige unter „Mehr“'],
+    ['2.2', '21.12.2026', 'Einkaufsliste: Vorschläge beim Tippen („dos“ → Dosentomaten), häufig gekaufte Artikel'],
+    ['2.1', '20.12.2026', 'Wochenplan, „Gekocht!“ mit Bewertung und Notizen, Timer, „Was muss weg?“, zuklappbare Kategorien'],
+    ['2.0', '19.12.2026', 'Neuer iOS-Look, 150 deutsche Rezepte, Einfügen per Live Text, Einkaufsliste, Kochmodus, Backup'],
+    ['1.0', '18.12.2026', 'Erster Prototyp']
+  ];
+})(typeof self !== 'undefined' ? self : globalThis);

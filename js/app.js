@@ -689,7 +689,10 @@
     $('#sheet').hidden = false;
     pushOverlay(() => { $('#sheet').hidden = true; if (onClose) onClose(); });
   }
-  $('#sheet').addEventListener('click', (e) => { if (e.target.matches('[data-dismiss]')) requestCloseSheet(); });
+  $('#sheet').addEventListener('click', (e) => {
+    if (e.target.matches('[data-dismiss]')) requestCloseSheet();
+    if (e.target.closest('[data-chg="close"]')) closeTop();
+  });
   let sheetDirty = false;
   function requestCloseSheet() {
     if (!sheetDirty) return closeTop();
@@ -1363,7 +1366,13 @@
         <button class="row tint" data-m="clearpantry">Vorrat leeren</button>
         <button class="row danger" data-m="wipe">Alle eigenen Daten löschen</button>
       </div>
-      <p class="group-foot">${COLL.length} Rezepte in der Sammlung · ${own.length} eigene · ${fav.size} Favoriten<br>Alle Daten bleiben auf diesem Gerät.</p>`;
+      <div class="group-head">App</div>
+      <div class="group">
+        <button class="row" data-m="changes"><span class="row-main row-title">Was ist neu</span><span class="row-trail">${esc(APP_VERSION)}</span>${icon('chev', 'chev')}</button>
+        <button class="row tint" data-m="update">Nach Updates suchen</button>
+      </div>
+      <p class="group-foot">${COLL.length} Rezepte in der Sammlung · ${own.length} eigene · ${fav.size} Favoriten<br>Alle Daten bleiben auf diesem Gerät.</p>
+      <p class="version">Version ${esc(APP_VERSION)} · ${esc(APP_DATE)}</p>`;
   }
   $('#more').addEventListener('click', (e) => {
     const b = e.target.closest('[data-m]'); if (!b) return;
@@ -1371,6 +1380,15 @@
     if (a === 'import') openImport();
     if (a === 'new') openEditor();
     if (a === 'export') exportBackup();
+    if (a === 'update') checkUpdate(true);
+    if (a === 'changes') {
+      sheetDirty = false;
+      openSheet(`
+        <div class="sheet-bar"><span></span><h2>Was ist neu</h2><button class="r" data-chg="close">Fertig</button></div>
+        <div class="sheet-body">
+          <div class="group" style="margin-top:12px">${APP_CHANGES.map(([v, d, t]) => `<div class="row"><div class="row-main"><div class="row-title"><b>Version ${esc(v)}</b>${v === APP_VERSION ? ' <span class="badge ok">installiert</span>' : ''}</div><div class="row-sub">${esc(d)} · ${esc(t)}</div></div></div>`).join('')}</div>
+        </div>`);
+    }
     if (a === 'restore') $('#file-backup').click();
     if (a === 'clearpantry') actionSheet('Alle Zutaten aus dem Vorrat entfernen?', [{ label: 'Vorrat leeren', danger: true, fn: () => { pantry.clear(); soon.clear(); save(); toast('Vorrat geleert'); } }]);
     if (a === 'wipe') actionSheet('Eigene Rezepte, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht. Tipp: Vorher ein Backup exportieren.', [{
@@ -1428,6 +1446,55 @@
   });
 
   // =====================================================================
+  // Updates: Auf dem Home-Bildschirm lädt iOS die App nicht neu, sondern holt sie nur aus dem Hintergrund.
+  // Deshalb prüft die App beim Start, beim Zurückkehren und alle 30 Minuten, ob es eine neue Version gibt.
+  // =====================================================================
+  let swReg = null, pendingVersion = null;
+  const busy = () => stack.length > 0 || cook || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  // Erst alle App-Dateien frisch vom Server holen (überschreibt den Browser-Cache), dann neu laden.
+  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/app.js'];
+  let applying = false;
+  async function applyUpdate() {
+    if (applying) return; applying = true;
+    toast('Update wird geladen …');
+    try { await Promise.all(APP_FILES.map((u) => fetch(u, { cache: 'reload' }))); } catch { /* offline: trotzdem neu laden */ }
+    location.reload();
+  }
+  function offerUpdate(v) {
+    pendingVersion = v;
+    if (!busy()) { applyUpdate(); return; }
+    const el = $('#update-banner');
+    el.innerHTML = `<span>Version ${esc(v)} ist da</span><button data-update>Aktualisieren</button>`;
+    el.hidden = false;
+  }
+  async function checkUpdate(manual) {
+    try {
+      const res = await fetch('js/version.js?t=' + Date.now(), { cache: 'no-store' });
+      const m = (await res.text()).match(/APP_VERSION\s*=\s*'([^']+)'/);
+      if (!m) throw new Error('keine Version');
+      if (m[1] !== APP_VERSION) {
+        if (swReg) { try { await swReg.update(); } catch { /* egal */ } }
+        offerUpdate(m[1]);
+      } else if (manual) toast(`Du hast die neueste Version (${APP_VERSION})`);
+    } catch { if (manual) toast('Keine Verbindung – später erneut versuchen'); }
+  }
+  function setupUpdates() {
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
+    }
+    // Nach einem Update kurz Bescheid geben
+    const last = localStorage.getItem('wkich.ver');
+    if (last && last !== APP_VERSION) setTimeout(() => toast(`Aktualisiert auf Version ${APP_VERSION}`), 600);
+    localStorage.setItem('wkich.ver', APP_VERSION);
+    setTimeout(checkUpdate, 1500);
+    setInterval(checkUpdate, 30 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+    // Wartet ein Update, bis ein Fenster geschlossen ist, wird es danach eingespielt.
+    window.addEventListener('popstate', () => setTimeout(() => { if (pendingVersion && !busy()) applyUpdate(); }, 400));
+    $('#update-banner').addEventListener('click', (e) => { if (e.target.closest('[data-update]')) applyUpdate(); });
+  }
+
+  // =====================================================================
   // Start
   // =====================================================================
   load();
@@ -1436,5 +1503,5 @@
   renderTimers(); tick();
   showView('v-cook');
   if (pantry.size) $('#cook-seg button[data-pane="ideas"]').click();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  setupUpdates();
 })();

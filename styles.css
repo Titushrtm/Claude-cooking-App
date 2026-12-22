@@ -416,4 +416,15 @@ body.locked .timer-dock { bottom: calc(14px + var(--safe-b)); }
 /* Bei laufenden Timern oder im Kochmodus erscheinen Hinweise oben, damit sie nichts verdecken. */
 body.has-timers .toast, body.cooking .toast { bottom: auto; top: calc(14px + var(--safe-t)); }
 
+/* Version und Update-Hinweis */
+.version { text-align: center; font-size: 12px; color: var(--label-3); margin: 22px 0 0; }
+.update-banner {
+  position: fixed; z-index: 85; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + 18px + var(--safe-b) * .6);
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 22px; font-size: 15px; white-space: nowrap;
+}
+body.locked .update-banner { bottom: calc(14px + var(--safe-b)); }
+body.has-timers .update-banner { bottom: calc(var(--tabbar-h) + 78px + var(--safe-b) * .6); }
+body.has-timers.locked .update-banner { bottom: calc(74px + var(--safe-b)); }
+.update-banner button { border: 0; background: var(--tint); color: #fff; font-weight: 600; border-radius: 16px; padding: 7px 14px; font-size: 15px; }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
