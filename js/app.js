@@ -181,6 +181,9 @@
     if (view === 'v-recipes') acts.innerHTML = `<button class="btn-glass" id="btn-add" aria-label="Rezept hinzufügen">${icon('plus')}</button>`;
     else if (view === 'v-today') acts.innerHTML = `<button class="btn-glass" id="btn-settings" aria-label="Einstellungen">${icon('gear')}</button>`;
     else acts.innerHTML = '';
+    // Zurück-Knopf in der Kopfleiste (nur Einstellungen), sonst kein reservierter Platz oben
+    $('#topbar-back').innerHTML = view === 'v-more' ? `<button class="btn-glass wide" data-goto="v-today" aria-label="Zurück zu Heute">${icon('back')}<span class="bk-txt">Heute</span></button>` : '';
+    document.body.classList.toggle('has-back', view === 'v-more');
     if (view === 'v-today') renderToday();
     if (view === 'v-pantry') renderPantry();
     if (view === 'v-recipes') renderRecipes();
@@ -453,7 +456,10 @@
     if (open) return { r: open, label: 'Heute geplant', m: pantry.size ? withSoon(Core.match(open, pantry)) : null };
     if (ideas.length) {
       const soonFirst = ideas.filter((m) => m.soonUsed.length && !m.missing.length);
-      const best = soonFirst[0] || ideas.filter((m) => !m.missing.length)[dayHash() % Math.max(1, Math.min(5, ideas.filter((m) => !m.missing.length).length))] || ideas[0];
+      const hasPic = (m) => m.recipe.own ? m.recipe.photo : IMGS.has(m.recipe.id.slice(2));
+      const prefer = (list) => { const w = list.filter(hasPic); return w.length ? w : list; };
+      const ready = prefer(ideas.filter((m) => !m.missing.length));
+      const best = prefer(soonFirst)[0] || ready[dayHash() % Math.max(1, Math.min(5, ready.length))] || prefer(ideas)[0];
       return { r: best.recipe, label: best.soonUsed.length ? 'Verbraucht, was weg muss' : best.missing.length ? 'Fast alles da' : 'Kannst du jetzt kochen', m: best };
     }
     const pool = COLL.filter((r) => IMGS.has(r.id.slice(2)));
@@ -613,6 +619,7 @@
   // Rezeptdetail
   // =====================================================================
   let detail = null; // {id, serv}
+  $('#detail').addEventListener('scroll', (e) => { const bar = e.currentTarget.querySelector('.page-bar'); if (bar) bar.classList.toggle('scrolled', e.currentTarget.scrollTop > 40); }, { passive: true });
   function openDetail(id, serv) {
     const r = byId(id); if (!r) return;
     detail = { id, serv: (r.serv && serv) || r.serv || null };
@@ -655,8 +662,9 @@
       return `<li><span>${esc(st)}${ds.length ? `<span class="t-btns">${ds.map((d) => `<button class="t-btn" data-timer="${d.sec}" data-tl="${esc(r.title)} · Schritt ${idx + 1}">${icon('timer')}${d.label}</button>`).join('')}</span>` : ''}</span></li>`;
     };
     $('#detail').innerHTML = `
-      <div class="page-bar">
+      <div class="page-bar ${$('#detail').scrollTop > 40 ? 'scrolled' : ''}">
         <button class="btn-glass" data-back aria-label="Zurück">${icon('back')}</button>
+        <div class="pb-title">${esc(r.title)}</div>
         <div class="right">
           <button class="btn-glass ${fav.has(r.id) ? 'on' : ''}" data-fav aria-label="Favorit">${icon('heart')}</button>
           <button class="btn-glass" data-menu aria-label="Mehr">${icon('more')}</button>
@@ -1062,14 +1070,14 @@
       const items = plan.filter((p) => p.date === iso).map((p) => ({ p, r: byId(p.rid) })).filter((x) => x.r);
       const past = iso < todayIso;
       if (!past) upcoming += items.length;
-      html += `<div class="group-head ${iso === todayIso ? 'today' : ''} ${past ? 'past' : ''}"><span>${iso === todayIso ? 'Heute · ' : ''}${DAYS[d.getDay()]}, ${fmtDay(d)}</span><button data-padd="${iso}">Hinzufügen</button></div>`;
+      html += `<div class="group-head ${iso === todayIso ? 'today' : ''} ${past ? 'past' : ''}"><span>${iso === todayIso ? 'Heute · ' : ''}${DAYS[d.getDay()]}, ${fmtDay(d)}</span>${past ? '' : `<button data-padd="${iso}">Hinzufügen</button>`}</div>`;
       html += `<div class="group ${past ? 'past' : ''}">${items.length ? items.map(({ p, r }) => {
         const m = pantry.size ? Core.match(r, pantry) : null;
         const sub = [r.time ? r.time + ' Min' : '', cookedOn(r.id, iso) ? '<span class="ok-txt">gekocht</span>' : m && m.missing.length ? `fehlt: ${esc(m.missing.map((x) => x.key).slice(0, 3).join(', '))}${m.missing.length > 3 ? ' …' : ''}` : m ? '<span class="ok-txt">alles da</span>' : ''].filter(Boolean).join(' · ');
         return `<div class="row plan-row rrow" data-open="${esc(r.id)}" role="button">${pic(r, 'thumb')}
           <div class="row-main"><div class="row-title">${esc(r.title)}</div>${sub ? `<div class="row-sub">${sub}</div>` : ''}</div>
           <button class="del" data-noopen data-pdel="${esc(p.id)}" aria-label="Entfernen">${icon('x')}</button></div>`;
-      }).join('') : `<button class="row muted" data-padd="${iso}">${past ? 'Nichts geplant' : 'Noch nichts geplant'}</button>`}</div>`;
+      }).join('') : (past ? '<div class="row muted">Nichts geplant</div>' : `<button class="row muted" data-padd="${iso}">Noch nichts geplant</button>`)}</div>`;
     }
     html += `<div class="d-actions"><button class="btn full" data-pshop ${upcoming ? '' : 'disabled'}>${icon('cart')}Einkaufsliste für die Woche</button></div>
       <p class="group-foot">Nimmt alle Rezepte ab heute, rechnet gleiche Zutaten zusammen und lässt weg, was du schon im Vorrat hast.</p>`;

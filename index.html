@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Was koche ich?</title>
   <meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1d1714" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#1c1613" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -55,6 +55,7 @@
   <!-- Kopfzeile (Glas, erscheint beim Scrollen) -->
   <header class="topbar" id="topbar">
     <div class="topbar-title" id="topbar-title"></div>
+    <div class="topbar-back" id="topbar-back"></div>
     <div class="topbar-actions" id="topbar-actions"></div>
   </header>
 
@@ -105,7 +106,6 @@
 
     <!-- Mehr -->
     <section class="view" id="v-more" data-title="Einstellungen" hidden>
-      <button class="back-link" data-goto="v-today"><svg><use href="#i-back"/></svg>Heute</button>
       <h1 class="large-title">Einstellungen</h1>
       <div id="more"></div>
     </section>
