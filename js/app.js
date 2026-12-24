@@ -1008,7 +1008,11 @@
       const r = await AI.extract(aiFiles, {
         signal: aiAbort.signal,
         cats: CATS,
-        onStatus: (s) => { if (s === 'ai') aiBusy(true, 'Die KI liest das Rezept … das dauert meist 5–20 Sekunden.'); }
+        onStatus: (s, model, n, of) => {
+          if (s === 'ai') aiBusy(true, 'Die KI liest das Rezept … das dauert meist 5–20 Sekunden.');
+          if (s === 'retry') aiBusy(true, `Google ist gerade ausgelastet – neuer Versuch (${n}/${of}) …`);
+          if (s === 'next') aiBusy(true, 'Google ist ausgelastet – die App versucht es mit einem anderen Gemini-Modell …');
+        }
       });
       aiAbort = null;
       const known = r.ings.filter((l) => Core.resolve(l).known).length;

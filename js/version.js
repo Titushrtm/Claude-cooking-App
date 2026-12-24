@@ -1,9 +1,10 @@
 // Einzige Stelle für die Versionsnummer. Wird von der App und vom Service Worker gelesen.
 // Bei jedem Update: Nummer erhöhen und oben in APP_CHANGES einen Eintrag ergänzen.
 (function (g) {
-  g.APP_VERSION = '3.4';
+  g.APP_VERSION = '3.5';
   g.APP_DATE = '24.12.2026';
   g.APP_CHANGES = [
+    ['3.5', '24.12.2026', 'KI-Erkennung: automatische neue Versuche, wenn Googles Server überlastet sind (Fehler 503)'],
     ['3.4', '24.12.2026', 'Rezepte mit KI aus Fotos und Screenshots übernehmen (Google Gemini, eigener Schlüssel in den Einstellungen)'],
     ['3.3', '24.12.2026', '80 neue gezeichnete Rezeptbilder: jetzt haben 131 von 150 Rezepten eine Skizze'],
     ['3.2', '23.12.2026', 'Fehlerbehebungen: keine leere Fläche mehr oben, Zurück-Knopf in der Kopfleiste, Rezeptseite mit Leiste beim Scrollen, bessere Lesbarkeit im Dunkelmodus, runde Platzhalter, Korrekturen für kleine iPhones'],

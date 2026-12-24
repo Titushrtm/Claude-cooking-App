@@ -6,8 +6,10 @@
 
   const BASE = 'https://generativelanguage.googleapis.com/v1beta';
   const KEY_STORE = 'wkich.gemini';
-  // Erst das genauere Flash-Modell, bei Überlastung/Limit das sparsamere Flash-Lite.
-  const MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  // Erst das genauere Flash-Modell; bei Überlastung/Limit die nächsten.
+  const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+  // Bei Überlastung (503) dasselbe Modell nach kurzer Pause erneut fragen.
+  const RETRY_WAIT = [2000, 5000];
   const MAX_IMAGES = 8;
 
   const getKey = () => { try { return localStorage.getItem(KEY_STORE) || ''; } catch { return ''; } };
@@ -79,9 +81,27 @@
     if (s === 403) return new AIError('Dieser Schlüssel darf die Gemini-API nicht nutzen. Erstelle in Google AI Studio einen neuen Schlüssel.', 'key');
     if (s === 404) return new AIError('Modell nicht gefunden.', 'model');
     if (s === 429) return new AIError('Das kostenlose Kontingent ist für den Moment aufgebraucht. Versuch es in ein paar Minuten (oder morgen) noch einmal.', 'quota');
-    if (s >= 500) return new AIError('Google ist gerade überlastet. Versuch es gleich noch einmal.', 'busy');
+    if (s >= 500) return new AIError(`Googles Server sind gerade überlastet (Code ${s}). Versuch es in ein, zwei Minuten noch einmal.`, 'busy');
     if (s === 400) return new AIError('Die Anfrage wurde abgelehnt: ' + (msg || status || 'unbekannter Fehler'), 'bad');
     return new AIError('Fehler ' + s + (msg ? ': ' + msg : ''), 'other');
+  }
+
+  const sleep = (ms, signal) => new Promise((ok, fail) => {
+    const t = setTimeout(ok, ms);
+    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); fail(new DOMException('Abgebrochen', 'AbortError')); }, { once: true });
+  });
+
+  // Eine Anfrage mit Wiederholung bei Überlastung / Verbindungsabbruch.
+  async function callRetry(path, key, body, signal, onRetry) {
+    for (let i = 0; ; i++) {
+      try { return await call(path, key, body, signal); }
+      catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        if (!(e.code === 'busy' || e.code === 'net') || i >= RETRY_WAIT.length) throw e;
+        if (onRetry) onRetry(i + 2, RETRY_WAIT.length + 1);
+        await sleep(RETRY_WAIT[i], signal);
+      }
+    }
   }
 
   async function call(path, key, body, signal) {
@@ -169,7 +189,7 @@
         };
         let data;
         try {
-          data = await call(`/models/${model}:generateContent`, key, body, o.signal);
+          data = await callRetry(`/models/${model}:generateContent`, key, body, o.signal, (n, of) => status('retry', model, n, of));
         } catch (e) {
           if (e && e.name === 'AbortError') throw e;
           lastErr = e;
@@ -180,7 +200,7 @@
             } catch (e2) { if (e2 && e2.name === 'AbortError') throw e2; lastErr = e2; }
           }
           if (!data) {
-            if (['model', 'quota', 'busy', 'bad'].includes(lastErr.code)) break; // nächstes Modell
+            if (['model', 'quota', 'busy', 'net', 'bad'].includes(lastErr.code)) { status('next', model); break; } // nächstes Modell
             throw lastErr;
           }
         }
