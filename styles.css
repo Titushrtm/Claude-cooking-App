@@ -629,3 +629,13 @@ body.has-timers.locked .update-banner { bottom: calc(74px + var(--safe-b)); }
 @keyframes spin { to { transform: rotate(360deg); } }
 .ai-status { flex-wrap: wrap; }
 .ai-status .ai-log { flex-basis: 100%; font-size: 12px; line-height: 1.35; opacity: .75; color: var(--label-2); }
+
+/* 3.7: Kein Doppeltipp-Zoom, Menüs über dem Kochmodus, Beschreibung, Zwischenüberschriften */
+*, *::before, *::after { touch-action: manipulation; }
+#actions { z-index: 75; }
+.d-desc { margin: -2px 4px 16px; font-size: 16px; line-height: 1.5; color: var(--label-2); font-family: var(--serif); font-style: italic; }
+.d-cat .d-edited { color: var(--label-2); }
+.row.ing-head { min-height: 0; padding: 14px 16px 6px; font-size: 13px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--label-2); }
+.row.ing-head + .row::before { display: none; }
+textarea.area.small { min-height: 76px; }
+.photo-pick img.sk { background: var(--paper, #f6efe3); object-fit: contain; }

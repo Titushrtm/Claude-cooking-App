@@ -19,9 +19,9 @@ window.CATALOG = {
     'Brokkoli|broccoli',
     'Blumenkohl',
     'Gurke|salatgurke,gurken',
-    'Salat|kopfsalat,eisbergsalat,romanasalat,feldsalat,rucola,blattsalat,salatherz',
+    'Salat|kopfsalat,eisbergsalat,romanasalat,feldsalat,rucola,rauke,blattsalat,salatherz',
     'Lauch|porree',
-    'Staudensellerie|stangensellerie,selleriestange',
+    'Staudensellerie|stangensellerie,selleriestange,sellerie',
     'Knollensellerie|sellerieknolle',
     'Erbsen|erbse',
     'Mais|maiskörner',
@@ -34,7 +34,7 @@ window.CATALOG = {
     'Rote Bete|rote beete',
     'Radieschen',
     'Spargel|spargelstangen',
-    'Chili|chilischote,peperoni,jalapeño,jalapeno',
+    'Chili|chilischote,peperoni,jalapeño,jalapeno,cillischote,chillischote',
     'Avocado|avocados',
     'Ingwer|ingwerwurzel',
     'Fenchel|fenchelknolle',
@@ -62,7 +62,8 @@ window.CATALOG = {
     'Datteln|dattel'
   ],
   'Fleisch & Fisch': [
-    'Hähnchen|hähnchenbrust,hähnchenschenkel,hühnchen,hähnchenkeule,hähnchenfilet,huhn,poulet,geflügel',
+    'Hähnchen|hähnchenbrust,hähnchenschenkel,hühnchen,hähnchenkeule,hähnchenfilet,huhn,poulet,geflügel,hühnerbrust,hühnerbrustfilet,hähnchenfleisch,hühnerfleisch,brathähnchen,brathendl,hendl',
+    'Leberkäse|fleischkäse',
     'Putenfleisch|pute,putenbrust,putenschnitzel',
     'Hackfleisch|hack,rinderhack,gemischtes hack',
     'Rindfleisch|rind,rinder,rindergulasch,rinderroulade,rinderfilet,rindersteak,rumpsteak,rinderbraten,gulaschfleisch,rinderhüfte,roastbeef',
@@ -111,7 +112,7 @@ window.CATALOG = {
     'Tortillas|tortilla,wraps,wrap',
     'Blätterteig',
     'Pizzateig',
-    'Hefe|trockenhefe'
+    'Hefe|trockenhefe,frischhefe'
   ],
   'Hülsenfrüchte & Konserven': [
     'Linsen|rote linsen,berglinsen,tellerlinsen,belugalinsen',
@@ -145,7 +146,9 @@ window.CATALOG = {
     'Rotwein',
     'Currypaste|rote currypaste,grüne currypaste',
     'Worcestersauce|worcestershiresauce',
-    'Fischsauce',
+    'Fischsauce|fischsoße,fischsosse',
+    'Austernsauce|austernsoße,austernsosse',
+    'Reiswein|shaoxing-reiswein,shaoxing,mirin',
     'Gelatine',
     'Löffelbiskuits|löffelbiskuit,biskuit',
     'Kaffee|espresso'
@@ -165,7 +168,7 @@ window.CATALOG = {
     'Paprikapulver|edelsüß,rosenscharf,geräuchertes paprikapulver',
     'Currypulver|curry,kurkuma,garam masala,currypulver',
     'Kreuzkümmel|cumin',
-    'Chiliflocken|chilipulver,cayennepfeffer,cayenne,chilisauce,sriracha,sambal oelek,tabasco',
+    'Chiliflocken|chilipulver,cayennepfeffer,cayenne,chilisauce,sriracha,sambal oelek,sambal olek,tabasco',
     'Zimt|zimtstange',
     'Muskat|muskatnuss',
     'Lorbeer|lorbeerblatt,lorbeerblätter',

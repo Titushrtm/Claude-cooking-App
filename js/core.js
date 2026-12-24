@@ -126,8 +126,12 @@
   }
 
   // ---------- Rezept-Abgleich ----------
+  // Zwischenüberschrift in der Zutatenliste, z. B. „Für die Sauce:“ (Doppelpunkt am Ende, keine Mengen).
+  const isHead = (line) => /^[^\d½¼¾⅓⅔]{2,60}:\s*$/.test(String(line || '').trim());
+
   function match(recipe, pantry) {
     const items = recipe.ings.map((line) => {
+      if (isHead(line)) return { line, key: line, head: true, have: true, basic: true };
       const r = resolve(line);
       const have = r.basic || pantry.has(r.key);
       return { line, key: r.key, have, basic: r.basic, spice: r.spice, optional: r.optional };
@@ -141,8 +145,9 @@
   function dietOf(recipe) {
     let veg = true, vegan = true;
     for (const line of recipe.ings) {
+      if (isHead(line)) continue;
       const r = resolve(line);
-      if (r.cat === MEAT_CAT || /fischsauce|gelatine/i.test(line)) { veg = false; vegan = false; }
+      if (r.cat === MEAT_CAT || /fisch-?s(au|o)(c|ß|ss)e|austerns|gelatine/i.test(line)) { veg = false; vegan = false; }
       if (ANIMAL.has(r.key)) vegan = false;
     }
     return { veg, vegan };
@@ -301,7 +306,7 @@
     return out;
   }
 
-  const Core = { ITEMS, BY_NAME, SPICE_CAT, parseLine, scaleLine, fmtNum, resolve, match, dietOf, parseRecipeText, sumAmounts, findDurations, fmtDur };
+  const Core = { ITEMS, BY_NAME, SPICE_CAT, isHead, parseLine, scaleLine, fmtNum, resolve, match, dietOf, parseRecipeText, sumAmounts, findDurations, fmtDur };
   root.Core = Core;
   if (typeof module !== 'undefined') module.exports = Core;
 })(typeof window !== 'undefined' ? window : globalThis);

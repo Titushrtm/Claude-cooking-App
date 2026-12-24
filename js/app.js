@@ -43,7 +43,7 @@
   // Speicher: Zustand in localStorage, Fotos in IndexedDB
   // =====================================================================
   const KEY = 'wkich.v2';
-  let pantry, own, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers;
+  let pantry, own, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits;
   function load() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
@@ -59,12 +59,13 @@
     hist = d.hist && typeof d.hist === 'object' ? d.hist : {}; // rid -> {log: [ms], rating, note}
     folded = { p: new Set((d.folded || {}).p || []), r: new Set((d.folded || {}).r || []) };
     timers = Array.isArray(d.timers) ? d.timers : [];    // {id, label, end, total, fired}
+    edits = d.edits && typeof d.edits === 'object' ? d.edits : {}; // Änderungen an Sammlungsrezepten: id -> Felder
   }
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
         v: 2, pantry: [...pantry], own, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist,
-        folded: { p: [...folded.p], r: [...folded.r] }, timers
+        folded: { p: [...folded.p], r: [...folded.r] }, timers, edits
       }));
     } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); }
   }
@@ -135,8 +136,19 @@
   // =====================================================================
   // Rezepte
   // =====================================================================
-  const COLL = window.RECIPE_DATA.map(([title, cat, time, serv, ings, steps]) => ({ id: 'c-' + slug(title), title, cat, time, serv, ings, steps, own: false }));
-  const CATS = [...new Set(COLL.map((r) => r.cat))];
+  const FAMILY = 'Familienrezeptbuch';
+  // Original-Rezepte der Sammlung. Änderungen liegen getrennt in `edits` und lassen sich jederzeit zurücksetzen.
+  const BASE = window.RECIPE_DATA.map(([title, cat, time, serv, ings, steps, desc]) => ({ id: (cat === FAMILY ? 'f-' : 'c-') + slug(title), title, cat, time, serv, ings, steps, desc: desc || '', own: false }));
+  const COLL = [];
+  const EDIT_FIELDS = ['title', 'cat', 'time', 'serv', 'ings', 'steps', 'desc', 'photo'];
+  function rebuildColl() {
+    COLL.length = 0;
+    for (const b of BASE) {
+      const e = edits && edits[b.id];
+      COLL.push(e ? { ...b, ...Object.fromEntries(EDIT_FIELDS.filter((k) => k in e).map((k) => [k, e[k]])), id: b.id, own: false, edited: true } : b);
+    }
+  }
+  const CATS = [...new Set(BASE.map((r) => r.cat))];
   const OWN_CAT = 'Eigene Rezepte';
   const all = () => [...own.map((r) => ({ ...r, own: true })), ...COLL];
   const byId = (id) => { const o = own.find((r) => r.id === id); return o ? { ...o, own: true } : COLL.find((r) => r.id === id); };
@@ -145,9 +157,9 @@
   const metaLine = (r) => [r.time ? r.time + ' Min' : '', r.cat, r.own ? 'Eigenes' : ''].filter(Boolean).join(' · ');
   // Bilder: Skizze aus der Sammlung, eigenes Foto oder eine Kachel mit Anfangsbuchstabe
   const IMGS = new Set(window.RECIPE_IMAGES || []);
-  const CAT_HUE = { 'Pasta': 28, 'Hausmannskost': 18, 'Asiatisch': 4, 'Mediterran': 45, 'Suppen & Eintöpfe': 32, 'Salate & Bowls': 80, 'Vegetarisch': 95, 'Frühstück': 40, 'Snacks': 12, 'Süßes & Backen': 345 };
+  const CAT_HUE = { 'Familienrezeptbuch': 24, 'Pasta': 28, 'Hausmannskost': 18, 'Asiatisch': 4, 'Mediterran': 45, 'Suppen & Eintöpfe': 32, 'Salate & Bowls': 80, 'Vegetarisch': 95, 'Frühstück': 40, 'Snacks': 12, 'Süßes & Backen': 345 };
   function pic(r, cls = '') {
-    if (r.own && r.photo) return `<span class="pic photo ${cls}"><img data-photo="${esc(r.id)}" alt=""></span>`;
+    if (r.photo) return `<span class="pic photo ${cls}"><img data-photo="${esc(r.id)}" alt=""></span>`;
     const s = !r.own && r.id.slice(2);
     if (s && IMGS.has(s)) return `<span class="pic ${cls}"><img class="sk" src="img/r/${s}.webp" alt="" loading="lazy" decoding="async"></span>`;
     const h = CAT_HUE[r.cat] ?? 22;
@@ -456,7 +468,7 @@
     if (open) return { r: open, label: 'Heute geplant', m: pantry.size ? withSoon(Core.match(open, pantry)) : null };
     if (ideas.length) {
       const soonFirst = ideas.filter((m) => m.soonUsed.length && !m.missing.length);
-      const hasPic = (m) => m.recipe.own ? m.recipe.photo : IMGS.has(m.recipe.id.slice(2));
+      const hasPic = (m) => m.recipe.photo || (!m.recipe.own && IMGS.has(m.recipe.id.slice(2)));
       const prefer = (list) => { const w = list.filter(hasPic); return w.length ? w : list; };
       const ready = prefer(ideas.filter((m) => !m.missing.length));
       const best = prefer(soonFirst)[0] || ready[dayHash() % Math.max(1, Math.min(5, ready.length))] || prefer(ideas)[0];
@@ -672,8 +684,9 @@
       </div>
       <div class="page-body">
         <div class="d-hero">${pic(r)}</div>
-        <div class="d-cat">${esc(r.own ? 'Eigenes Rezept' : r.cat)}</div>
+        <div class="d-cat">${esc(r.own ? 'Eigenes Rezept' : r.cat)}${r.edited ? ' · <span class="d-edited">bearbeitet</span>' : ''}</div>
         <h1 class="d-title">${esc(r.title)}</h1>
+        ${r.desc ? `<p class="d-desc">${esc(r.desc)}</p>` : ''}
         <div class="d-meta">
           ${r.time ? `<span>${icon('clock')}${r.time} Min</span>` : ''}
           ${r.serv ? `<span>${r.serv} ${r.serv === 1 ? 'Portion' : 'Portionen'}</span>` : ''}
@@ -684,7 +697,8 @@
         <div class="group-head"><span>Zutaten</span>
           ${detail.serv ? `<div class="stepper" style="text-transform:none"><button data-serv="-1" aria-label="Weniger">${icon('minus')}</button><b>${detail.serv}</b><button data-serv="1" aria-label="Mehr">${icon('plus')}</button></div>` : ''}
         </div>
-        <div class="group">${m.items.map((i) => `
+        <div class="group">${m.items.map((i) => i.head ? `
+          <div class="row ing-head">${esc(i.line.replace(/:\s*$/, ''))}</div>` : `
           <button class="row ing ${i.basic ? 'basic' : i.have ? 'have' : ''}" data-ing="${esc(i.key)}" ${i.basic ? 'disabled' : ''}>
             <span class="mark">${icon('check')}</span>
             <span class="row-main"><span class="row-title">${esc(Core.scaleLine(i.line, factor))}</span></span>
@@ -731,9 +745,9 @@
     if (t.matches('[data-note]')) return openCooked(r, false);
     if (t.matches('[data-plan]')) return planMenu(r);
     if (t.matches('[data-menu]')) {
-      const items = r.own
-        ? [{ label: 'Bearbeiten', fn: () => openEditor(r) }, { label: 'Rezept löschen', danger: true, fn: () => confirmDelete(r) }]
-        : [{ label: 'Als eigenes Rezept kopieren und bearbeiten', fn: () => openEditor({ ...r, id: null, own: true, title: r.title, photo: false }) }];
+      const items = [{ label: 'Bearbeiten', fn: () => openEditor(r) }];
+      if (r.own) items.push({ label: 'Rezept löschen', danger: true, fn: () => confirmDelete(r) });
+      else if (r.edited) items.push({ label: 'Auf Original zurücksetzen', danger: true, fn: () => confirmReset(r) });
       items.push({ label: 'Rezept als Text kopieren', fn: () => copyRecipe(r) });
       actionSheet(r.title, items);
     }
@@ -744,6 +758,18 @@
       label: 'Löschen', danger: true, fn: () => {
         own = own.filter((x) => x.id !== r.id); fav.delete(r.id); photoDel(r.id); save();
         closeTop(); toast('Rezept gelöscht');
+      }
+    }]);
+  }
+
+  function confirmReset(r) {
+    actionSheet(`„${r.title}“ auf das Original zurücksetzen? Deine Änderungen an Text und Foto gehen verloren.`, [{
+      label: 'Zurücksetzen', danger: true, fn: async () => {
+        if (edits[r.id] && edits[r.id].photo) await photoDel(r.id);
+        delete edits[r.id]; rebuildColl(); save();
+        const b = byId(r.id);
+        if (detail) { detail.serv = b.serv || null; renderDetail(); }
+        renderView(); toast('Original wiederhergestellt');
       }
     }]);
   }
@@ -778,6 +804,7 @@
     // Zutaten, die in diesem Schritt erwähnt werden
     const lower = norm(step);
     const used = r.ings.filter((l) => {
+      if (Core.isHead(l)) return false;
       const p = Core.parseLine(l); const res = Core.resolve(l);
       const words = [res.key, p.name.split(/[ ,(]/)[0]].map(norm).filter((w) => w.length > 2);
       return !res.basic && words.some((w) => lower.includes(w.slice(0, Math.max(4, w.length - 2))));
@@ -846,10 +873,12 @@
   // ----- Editor -----
   let edit = null; // {base, photoBlob, photoRemoved}
   function openEditor(base = null, notice = '') {
-    const r = base || { id: null, title: '', cat: OWN_CAT, time: null, serv: 2, ings: [], steps: [], photo: false };
-    edit = { base: r, photoBlob: null, photoRemoved: false };
+    const r = base || { id: null, title: '', cat: OWN_CAT, time: null, serv: 2, ings: [], steps: [], desc: '', photo: false };
+    const builtIn = !!(r.id && !r.own && BASE.some((b) => b.id === r.id));
+    edit = { base: r, builtIn, photoBlob: null, photoRemoved: false };
     sheetDirty = !!notice;
-    const catOpts = [OWN_CAT, ...CATS].map((c) => `<option ${c === r.cat ? 'selected' : ''}>${esc(c)}</option>`).join('');
+    const catOpts = (builtIn ? CATS : [OWN_CAT, ...CATS]).map((c) => `<option ${c === r.cat ? 'selected' : ''}>${esc(c)}</option>`).join('');
+    if (builtIn && !notice) notice = 'Du bearbeitest ein Rezept aus der Sammlung. Über <b>•••</b> → <b>Auf Original zurücksetzen</b> holst du die ursprüngliche Fassung jederzeit zurück.';
     openSheet(`
       <div class="sheet-bar">
         <button class="l" data-ed="cancel">Abbrechen</button>
@@ -865,12 +894,14 @@
           <div class="field"><label for="ed-time">Zeit (Min)</label><input id="ed-time" type="number" inputmode="numeric" min="0" placeholder="–" value="${r.time ?? ''}"></div>
           <div class="field"><label for="ed-serv">Portionen</label><input id="ed-serv" type="number" inputmode="numeric" min="1" placeholder="–" value="${r.serv ?? ''}"></div>
         </div>
+        <div class="group-head">Beschreibung (optional)</div>
+        <textarea class="area small" id="ed-desc" placeholder="Ein, zwei Sätze zum Rezept – z. B. woher es kommt">${esc(r.desc || '')}</textarea>
         <div class="group-head">Zutaten</div>
         <textarea class="area" id="ed-ings" placeholder="Eine Zutat pro Zeile, z. B.&#10;200 g Nudeln&#10;1 Zwiebel&#10;100 ml Sahne">${esc(r.ings.join('\n'))}</textarea>
         <div class="recog" id="ed-recog"></div>
         <div class="group-head">Zubereitung</div>
         <textarea class="area" id="ed-steps" placeholder="Ein Schritt pro Zeile">${esc(r.steps.join('\n'))}</textarea>
-        <p class="group-foot">Jede Zeile wird ein Schritt im Kochmodus.</p>
+        <p class="group-foot">Jede Zeile wird ein Schritt im Kochmodus. Zwischenüberschriften bei den Zutaten mit Doppelpunkt am Ende, z. B. „Für die Sauce:“.</p>
         <div class="group-head">Foto (optional)</div>
         <div class="group"><div class="row photo-pick" id="ed-photo"></div></div>
       </div>`, () => { edit = null; });
@@ -879,7 +910,7 @@
   function renderRecog() {
     const lines = $('#ed-ings').value.split('\n').map((l) => l.trim()).filter(Boolean);
     $('#ed-recog').innerHTML = lines.length
-      ? lines.map((l) => { const r = Core.resolve(l); return `<span class="${r.known ? '' : 'unk'}">${esc(r.key)}</span>`; }).join('') + '<span class="unk" style="background:none">Grün = für die Suche erkannt</span>'
+      ? lines.filter((l) => !Core.isHead(l)).map((l) => { const r = Core.resolve(l); return `<span class="${r.known ? '' : 'unk'}">${esc(r.key)}</span>`; }).join('') + '<span class="unk" style="background:none">Grün = für die Suche erkannt</span>'
       : '';
   }
   async function renderEdPhoto() {
@@ -887,9 +918,13 @@
     let url = null;
     if (edit.photoBlob) url = URL.createObjectURL(edit.photoBlob);
     else if (edit.base.photo && edit.base.id && !edit.photoRemoved) url = await photoUrl(edit.base.id);
+    const sketch = edit.builtIn && IMGS.has(edit.base.id.slice(2)) ? `img/r/${edit.base.id.slice(2)}.webp` : null;
+    const b = (a, t, red) => `<button class="btn plain" data-ed="${a}" style="min-height:38px;font-size:15px${red ? ';color:var(--red)' : ''}">${t}</button>`;
     box.innerHTML = url
-      ? `<img src="${url}" alt=""><span class="row-main"></span><button class="btn plain" data-ed="photo" style="min-height:38px;font-size:15px">Ändern</button><button class="btn plain" data-ed="nophoto" style="min-height:38px;font-size:15px;color:var(--red)">Entfernen</button>`
-      : `<span class="ico-box">${icon('photo')}</span><span class="row-main row-title">Kein Foto</span><button class="btn plain" data-ed="photo" style="min-height:38px;font-size:15px">Foto wählen</button>`;
+      ? `<img src="${url}" alt=""><span class="row-main"></span>${b('photo', 'Ändern')}${b('nophoto', 'Entfernen', true)}`
+      : sketch
+        ? `<img class="sk" src="${sketch}" alt=""><span class="row-main row-sub">Zeichnung</span>${b('photo', 'Eigenes Foto')}`
+        : `<span class="ico-box">${icon('photo')}</span><span class="row-main row-title">Kein Foto</span>${b('photo', 'Foto wählen')}`;
   }
   $('#sheet-panel').addEventListener('input', (e) => {
     sheetDirty = true;
@@ -922,8 +957,11 @@
     let photo = !!edit.base.photo && !edit.photoRemoved;
     if (edit.photoBlob) { await photoPut(id, edit.photoBlob); photoUrls.delete(id); photo = true; }
     else if (edit.photoRemoved && edit.base.id) await photoDel(id);
-    const rec = { id, title, cat: $('#ed-cat').value, time: num($('#ed-time').value), serv: num($('#ed-serv').value), ings, steps, photo };
-    if (isNew) own.unshift(rec); else own = own.map((x) => (x.id === id ? rec : x));
+    const rec = { id, title, cat: $('#ed-cat').value, time: num($('#ed-time').value), serv: num($('#ed-serv').value), ings, steps, desc: $('#ed-desc').value.trim(), photo };
+    if (edit.builtIn) {
+      const { id: _i, ...fields } = rec;
+      edits[id] = fields; rebuildColl();
+    } else if (isNew) own.unshift(rec); else own = own.map((x) => (x.id === id ? rec : x));
     save();
     sheetDirty = false;
     closeTop(() => {
@@ -1656,7 +1694,7 @@
         <button class="row" data-m="export"><span class="ico-box">${icon('share')}</span><span class="row-main row-title">Backup exportieren</span>${icon('chev', 'chev')}</button>
         <button class="row" data-m="restore"><span class="ico-box">${icon('download')}</span><span class="row-main row-title">Backup importieren</span>${icon('chev', 'chev')}</button>
       </div>
-      <p class="group-foot">Das Backup enthält deine eigenen Rezepte mit Fotos, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste. Schick die Datei z. B. per AirDrop vom iPhone aufs iPad und importiere sie dort.</p>
+      <p class="group-foot">Das Backup enthält deine eigenen Rezepte und Änderungen an Sammlungsrezepten mit Fotos, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste. Schick die Datei z. B. per AirDrop vom iPhone aufs iPad und importiere sie dort.</p>
       <div class="group-head">Zurücksetzen</div>
       <div class="group">
         <button class="row tint" data-m="clearpantry">Vorrat leeren</button>
@@ -1688,9 +1726,11 @@
     }
     if (a === 'restore') $('#file-backup').click();
     if (a === 'clearpantry') actionSheet('Alle Zutaten aus dem Vorrat entfernen?', [{ label: 'Vorrat leeren', danger: true, fn: () => { pantry.clear(); soon.clear(); save(); toast('Vorrat geleert'); } }]);
-    if (a === 'wipe') actionSheet('Eigene Rezepte, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht. Tipp: Vorher ein Backup exportieren.', [{
+    if (a === 'wipe') actionSheet('Eigene Rezepte, Änderungen an Sammlungsrezepten, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht. Tipp: Vorher ein Backup exportieren.', [{
       label: 'Alles löschen', danger: true, fn: async () => {
         for (const r of own) if (r.photo) await photoDel(r.id);
+        for (const [id, e] of Object.entries(edits)) if (e.photo) await photoDel(id);
+        edits = {}; rebuildColl();
         pantry.clear(); own = []; fav.clear(); shop = []; shopFreq = {}; soon.clear(); plan = []; hist = {}; save(); renderMore(); updateBadge(); toast('Alle Daten gelöscht');
       }
     }]);
@@ -1699,7 +1739,8 @@
   async function exportBackup() {
     const photos = {};
     for (const r of own) if (r.photo) { const b = await photoGet(r.id); if (b) photos[r.id] = await blobToDataUrl(b); }
-    const data = { app: 'was-koche-ich', v: 2, exported: new Date().toISOString(), pantry: [...pantry], own, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist, photos };
+    for (const [id, e] of Object.entries(edits)) if (e.photo) { const b = await photoGet(id); if (b) photos[id] = await blobToDataUrl(b); }
+    const data = { app: 'was-koche-ich', v: 2, exported: new Date().toISOString(), pantry: [...pantry], own, edits, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist, photos };
     const name = `kochen-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
     try {
@@ -1719,9 +1760,19 @@
       label: 'Importieren', fn: async () => {
         for (const r of d.own) {
           if (!r || !r.id || !r.title || !Array.isArray(r.ings)) continue;
-          const rec = { id: String(r.id), title: String(r.title), cat: String(r.cat || OWN_CAT), time: +r.time || null, serv: +r.serv || null, ings: r.ings.map(String), steps: (r.steps || []).map(String), photo: !!(d.photos && d.photos[r.id]) };
+          const rec = { id: String(r.id), title: String(r.title), cat: String(r.cat || OWN_CAT), time: +r.time || null, serv: +r.serv || null, ings: r.ings.map(String), steps: (r.steps || []).map(String), desc: String(r.desc || ''), photo: !!(d.photos && d.photos[r.id]) };
           own = own.filter((x) => x.id !== rec.id).concat(rec);
           if (rec.photo) { try { await photoPut(rec.id, dataUrlToBlob(d.photos[r.id])); photoUrls.delete(rec.id); } catch { rec.photo = false; } }
+        }
+        if (d.edits && typeof d.edits === 'object') {
+          for (const [id, e] of Object.entries(d.edits)) {
+            if (!e || !BASE.some((b) => b.id === id)) continue;
+            const ok = {};
+            for (const k of EDIT_FIELDS) if (k in e) ok[k] = ['ings', 'steps'].includes(k) ? (Array.isArray(e[k]) ? e[k].map(String) : []) : k === 'photo' ? !!(d.photos && d.photos[id]) : ['time', 'serv'].includes(k) ? (+e[k] || null) : String(e[k] ?? '');
+            edits[id] = ok;
+            if (ok.photo) { try { await photoPut(id, dataUrlToBlob(d.photos[id])); photoUrls.delete(id); } catch { ok.photo = false; } }
+          }
+          rebuildColl();
         }
         (d.fav || []).forEach((x) => fav.add(String(x)));
         (d.pantry || []).forEach((x) => pantry.add(String(x)));
@@ -1749,7 +1800,7 @@
   let swReg = null, pendingVersion = null;
   const busy = () => stack.length > 0 || cook || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   // Erst alle App-Dateien frisch vom Server holen (überschreibt den Browser-Cache), dann neu laden.
-  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/ai.js', 'js/app.js'];
+  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/ai.js', 'js/app.js'];
   let applying = false;
   async function applyUpdate() {
     if (applying) return; applying = true;
@@ -1796,6 +1847,7 @@
   // =====================================================================
   load();
   migrateV1();
+  rebuildColl();
   updateBadge();
   renderTimers(); tick();
   showView('v-today');
