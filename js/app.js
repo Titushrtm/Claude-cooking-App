@@ -934,32 +934,109 @@
     });
   }
 
-  // ----- Import (Live Text / Einfügen) -----
+  // ----- Import: KI-Erkennung aus Fotos (Gemini) oder Text einfügen (Live Text) -----
+  let aiFiles = [], aiThumbs = [], aiAbort = null;
   function openImport() {
     sheetDirty = false;
+    aiFiles = []; aiThumbs.forEach((u) => URL.revokeObjectURL(u)); aiThumbs = [];
+    const hasKey = !!AI.getKey();
     openSheet(`
       <div class="sheet-bar">
         <button class="l" data-im="cancel">Abbrechen</button>
-        <h2>Rezept einfügen</h2>
-        <button class="r" data-im="next">Weiter</button>
+        <h2>Rezept übernehmen</h2>
+        <span></span>
       </div>
       <div class="sheet-body">
-        <div class="group-head">So geht’s mit einem Foto</div>
+        <div class="group-head">Mit KI aus Fotos</div>
+        ${hasKey ? `
+        <div class="ai-card">
+          <p>Wähle einen oder mehrere Screenshots bzw. Fotos <b>eines</b> Rezepts, z. B. von Chefkoch oder aus einem Kochbuch. Bei langen Rezepten einfach alle Screenshots von oben nach unten auswählen.</p>
+          <div class="ai-thumbs" id="ai-thumbs"></div>
+          <div class="ai-status" id="ai-status" hidden></div>
+          <div class="ai-btns" id="ai-btns"></div>
+        </div>
+        <p class="group-foot">Die Fotos werden zur Erkennung an Google Gemini geschickt. Danach prüfst du das Ergebnis, bevor es gesichert wird.</p>` : `
+        <div class="ai-card">
+          <p>Die KI liest Titel, Portionen, Zeit, alle Zutaten und die Zubereitung direkt aus einem Foto oder Screenshot. Dafür brauchst du einmal einen kostenlosen Schlüssel von Google.</p>
+          <div class="ai-btns"><button class="btn full" data-im="setup">${icon('gear')}KI-Erkennung einrichten</button></div>
+        </div>`}
+        <div class="group-head">Oder Text einfügen</div>
         <ol class="howto">
-          <li><span>Öffne das Foto des Rezepts in der <b>Fotos</b>-App oder richte die <b>Kamera</b> darauf.</span></li>
-          <li><span>Halte den Finger auf den Text, tippe auf <b>Alle auswählen</b> und dann auf <b>Kopieren</b>. Wird nichts markiert, tippe zuerst auf das Live-Text-Symbol unten rechts.</span></li>
-          <li><span>Komm zurück und tippe auf <b>Einfügen</b>. Die App teilt den Text in Zutaten und Schritte auf.</span></li>
+          <li><span>Öffne das Foto in der <b>Fotos</b>-App, halte den Finger auf den Text und tippe auf <b>Alle auswählen</b> → <b>Kopieren</b>.</span></li>
+          <li><span>Komm zurück und tippe auf <b>Einfügen</b>. Das klappt auch mit Text von Webseiten.</span></li>
         </ol>
-        <p class="group-foot">Das klappt genauso mit Text von Rezept-Webseiten oder aus Nachrichten.</p>
-        <div class="d-actions"><button class="btn full" data-im="paste">${icon('paste')}Einfügen</button></div>
-        <div class="group-head">Text</div>
-        <textarea class="area" id="im-text" placeholder="Oder hier hineintippen bzw. einfügen …" style="min-height:220px"></textarea>
-      </div>`);
+        <div class="d-actions"><button class="btn plain full" data-im="paste">${icon('paste')}Einfügen</button></div>
+        <textarea class="area" id="im-text" placeholder="Oder hier hineintippen bzw. einfügen …" style="min-height:160px"></textarea>
+        <div class="d-actions"><button class="btn plain full" data-im="next">Text übernehmen</button></div>
+      </div>`, () => { if (aiAbort) aiAbort.abort(); aiAbort = null; });
+    if (hasKey) renderAiPick();
+  }
+  function renderAiPick() {
+    const box = $('#ai-thumbs'); if (!box) return;
+    box.innerHTML = aiThumbs.map((u, i) => `<div class="ai-thumb"><img src="${u}" alt=""><span>${i + 1}</span><button data-im="rm" data-i="${i}" aria-label="Foto entfernen">${icon('x')}</button></div>`).join('');
+    const n = aiFiles.length;
+    $('#ai-btns').innerHTML = n
+      ? `<button class="btn full" data-im="run">${icon('done')}Rezept erkennen</button>
+         ${n < AI.MAX_IMAGES ? `<button class="btn plain full" data-im="pick">${icon('plus')}Weitere Fotos</button>` : ''}`
+      : `<button class="btn full" data-im="pick">${icon('photo')}Fotos auswählen</button>`;
+  }
+  $('#file-ai').addEventListener('change', (e) => {
+    const files = [...e.target.files].filter((f) => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name));
+    e.target.value = '';
+    if (!files.length || !$('#ai-thumbs')) return;
+    const room = AI.MAX_IMAGES - aiFiles.length;
+    if (files.length > room) toast(`Höchstens ${AI.MAX_IMAGES} Fotos pro Rezept`);
+    for (const f of files.slice(0, room)) { aiFiles.push(f); aiThumbs.push(URL.createObjectURL(f)); }
+    sheetDirty = true;
+    renderAiPick();
+  });
+  function aiBusy(on, text) {
+    const st = $('#ai-status'); if (!st) return;
+    st.hidden = !on && !text;
+    st.className = 'ai-status' + (on ? ' busy' : ' err');
+    st.innerHTML = on ? `<span class="spin"></span><span>${esc(text)}</span>` : esc(text || '');
+    $$('#ai-thumbs button').forEach((b) => { b.disabled = on; });
+    $('#ai-btns').innerHTML = on ? `<button class="btn plain full" data-im="stop">Abbrechen</button>` : '';
+    if (!on) renderAiPick();
+  }
+  async function runAi() {
+    if (!aiFiles.length || aiAbort) return;
+    aiAbort = new AbortController();
+    const t0 = Date.now();
+    aiBusy(true, 'Fotos werden vorbereitet …');
+    try {
+      const r = await AI.extract(aiFiles, {
+        signal: aiAbort.signal,
+        cats: CATS,
+        onStatus: (s) => { if (s === 'ai') aiBusy(true, 'Die KI liest das Rezept … das dauert meist 5–20 Sekunden.'); }
+      });
+      aiAbort = null;
+      const known = r.ings.filter((l) => Core.resolve(l).known).length;
+      const notice = `<b>Von der KI erkannt:</b> ${r.ings.length} Zutaten (${known} davon für die Suche), ${r.steps.length} Schritte${r.serv ? `, ${r.serv} Portionen` : ''}${r.time ? `, ${r.time} Min` : ''}. Bitte kurz mit dem Foto vergleichen und dann sichern.${r.paraphrased ? '<br>Die Zubereitung wurde in eigenen Worten zusammengefasst.' : ''}`;
+      sheetDirty = false;
+      closeTop(() => openEditor({ id: null, title: r.title, cat: CATS.includes(r.cat) ? r.cat : OWN_CAT, time: r.time, serv: r.serv, ings: r.ings, steps: r.steps, photo: false }, notice));
+      console.info('KI-Erkennung', r.model, Date.now() - t0, 'ms');
+    } catch (err) {
+      aiAbort = null;
+      if (err && err.name === 'AbortError') { aiBusy(false, ''); return; }
+      aiBusy(false, (err && err.message) || 'Die Erkennung hat nicht geklappt.');
+      if (err && err.code === 'key') $('#ai-btns').insertAdjacentHTML('beforeend', `<button class="btn plain full" data-im="setup">${icon('gear')}Schlüssel ändern</button>`);
+    }
   }
   $('#sheet-panel').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-im]'); if (!b) return;
     const a = b.dataset.im;
     if (a === 'cancel') return requestCloseSheet();
+    if (a === 'pick') return $('#file-ai').click();
+    if (a === 'rm') {
+      const i = +b.dataset.i; URL.revokeObjectURL(aiThumbs[i]);
+      aiFiles.splice(i, 1); aiThumbs.splice(i, 1);
+      const st = $('#ai-status'); if (st) st.hidden = true;
+      return renderAiPick();
+    }
+    if (a === 'run') return runAi();
+    if (a === 'stop') { if (aiAbort) aiAbort.abort(); return; }
+    if (a === 'setup') { sheetDirty = false; return closeTop(() => openKeySheet(true)); }
     if (a === 'paste') {
       try {
         const t = await navigator.clipboard.readText();
@@ -973,6 +1050,71 @@
     }
     if (a === 'next') importNext();
   });
+
+  // ----- Gemini-Schlüssel einrichten -----
+  function openKeySheet(backToImport = false) {
+    sheetDirty = false;
+    const has = !!AI.getKey();
+    openSheet(`
+      <div class="sheet-bar">
+        <button class="l" data-key="cancel">Abbrechen</button>
+        <h2>KI-Erkennung</h2>
+        <button class="r" data-key="save">Sichern</button>
+      </div>
+      <div class="sheet-body">
+        <div class="group-head">So bekommst du den Schlüssel</div>
+        <ol class="howto">
+          <li><span>Öffne <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und melde dich mit deinem Google-Konto an.</span></li>
+          <li><span>Tippe auf <b>API-Schlüssel erstellen</b> (oder nimm einen vorhandenen) und kopiere ihn.</span></li>
+          <li><span>Füge ihn hier ein und tippe auf <b>Sichern</b>. Die App prüft ihn kurz.</span></li>
+        </ol>
+        <div class="group-head">Gemini-API-Schlüssel</div>
+        <div class="group"><div class="field"><input class="left" id="key-in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${has ? 'Gespeichert – zum Ändern neu einfügen' : 'Schlüssel einfügen'}"></div></div>
+        <div class="d-actions"><button class="btn plain full" data-key="paste">${icon('paste')}Aus Zwischenablage einfügen</button></div>
+        <div class="ai-status" id="key-status" hidden></div>
+        <p class="group-foot">Der Schlüssel bleibt nur auf diesem Gerät. Er ist nicht im Backup – auf dem iPad trägst du ihn einmal separat ein. Fotos, die du erkennen lässt, werden an Google geschickt.</p>
+        ${has ? `<div class="group" style="margin-top:22px"><button class="row danger" data-key="remove">Schlüssel entfernen</button></div>` : ''}
+      </div>`);
+    openKeySheet.back = backToImport;
+  }
+  function keyStatus(text, busy) {
+    const st = $('#key-status'); if (!st) return;
+    st.hidden = !text; st.className = 'ai-status' + (busy ? ' busy' : text && text.startsWith('✓') ? ' ok' : ' err');
+    st.innerHTML = busy ? `<span class="spin"></span><span>${esc(text)}</span>` : esc(text || '');
+  }
+  $('#sheet-panel').addEventListener('input', (e) => { if (e.target.id === 'key-in') keyStatus(''); });
+  $('#sheet-panel').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-key]'); if (!b) return;
+    const a = b.dataset.key;
+    if (a === 'cancel') return closeTop();
+    if (a === 'paste') {
+      try { const t = (await navigator.clipboard.readText()).trim(); if (t) { $('#key-in').value = t; keyStatus(''); } else toast('Die Zwischenablage ist leer'); }
+      catch { $('#key-in').focus(); toast('Halte ins Feld und tippe auf „Einfügen“'); }
+      return;
+    }
+    if (a === 'remove') {
+      return actionSheet('Schlüssel von diesem Gerät entfernen?', [{ label: 'Entfernen', danger: true, fn: () => { AI.setKey(''); closeTop(() => { toast('Schlüssel entfernt'); if (!$('#v-more').hidden) renderMore(); }); } }]);
+    }
+    if (a === 'save') {
+      const k = ($('#key-in').value || '').replace(/\s+/g, '');
+      if (!k) { if (AI.getKey()) return closeTop(); keyStatus('Bitte zuerst den Schlüssel einfügen.'); return; }
+      keyStatus('Schlüssel wird geprüft …', true);
+      b.disabled = true;
+      try {
+        await AI.testKey(k);
+        AI.setKey(k);
+        const back = openKeySheet.back;
+        closeTop(() => {
+          toast('KI-Erkennung ist eingerichtet');
+          if (back) openImport();
+          if (!$('#v-more').hidden) renderMore();
+        });
+      } catch (err) {
+        keyStatus((err && err.message) || 'Der Schlüssel konnte nicht geprüft werden.');
+      } finally { b.disabled = false; }
+    }
+  });
+
   function importNext() {
     const text = $('#im-text').value;
     if (!text.trim()) { toast('Bitte zuerst Text einfügen'); return; }
@@ -1499,6 +1641,11 @@
         <button class="row" data-m="import"><span class="ico-box">${icon('paste')}</span><span class="row-main row-title">Rezept aus Foto oder Text einfügen</span>${icon('chev', 'chev')}</button>
         <button class="row" data-m="new"><span class="ico-box">${icon('edit')}</span><span class="row-main row-title">Neues Rezept von Hand</span>${icon('chev', 'chev')}</button>
       </div>
+      <div class="group-head">KI-Erkennung</div>
+      <div class="group">
+        <button class="row" data-m="aikey"><span class="ico-box">${icon('photo')}</span><span class="row-main row-title">Gemini-API-Schlüssel</span><span class="row-trail">${AI.getKey() ? 'Eingerichtet' : 'Fehlt'}</span>${icon('chev', 'chev')}</button>
+      </div>
+      <p class="group-foot">Damit liest die App Rezepte direkt aus Fotos und Screenshots.</p>
       <div class="group-head">Daten übertragen</div>
       <div class="group">
         <button class="row" data-m="export"><span class="ico-box">${icon('share')}</span><span class="row-main row-title">Backup exportieren</span>${icon('chev', 'chev')}</button>
@@ -1522,6 +1669,7 @@
     const b = e.target.closest('[data-m]'); if (!b) return;
     const a = b.dataset.m;
     if (a === 'import') openImport();
+    if (a === 'aikey') openKeySheet();
     if (a === 'new') openEditor();
     if (a === 'export') exportBackup();
     if (a === 'update') checkUpdate(true);
@@ -1596,7 +1744,7 @@
   let swReg = null, pendingVersion = null;
   const busy = () => stack.length > 0 || cook || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   // Erst alle App-Dateien frisch vom Server holen (überschreibt den Browser-Cache), dann neu laden.
-  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/app.js'];
+  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/ai.js', 'js/app.js'];
   let applying = false;
   async function applyUpdate() {
     if (applying) return; applying = true;
