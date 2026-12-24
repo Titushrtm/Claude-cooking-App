@@ -6,10 +6,12 @@
 
   const BASE = 'https://generativelanguage.googleapis.com/v1beta';
   const KEY_STORE = 'wkich.gemini';
-  // Erst das genauere Flash-Modell; bei Überlastung/Limit die nächsten.
-  const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
-  // Bei Überlastung (503) dasselbe Modell nach kurzer Pause erneut fragen.
-  const RETRY_WAIT = [2000, 5000];
+  // Ersatzliste, falls die Modellliste von Google nicht abrufbar ist.
+  const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
+  const MAX_MODELS = 6;
+  // Runden über alle Modelle; vor Runde 2 und 3 wird gewartet (Überlastung ist meist nach Sekunden vorbei).
+  const ROUND_WAIT = [0, 6000, 15000];
+  const MODEL_CACHE = 'wkich.gemini.models';
   const MAX_IMAGES = 8;
 
   const getKey = () => { try { return localStorage.getItem(KEY_STORE) || ''; } catch { return ''; } };
@@ -91,19 +93,6 @@
     if (signal) signal.addEventListener('abort', () => { clearTimeout(t); fail(new DOMException('Abgebrochen', 'AbortError')); }, { once: true });
   });
 
-  // Eine Anfrage mit Wiederholung bei Überlastung / Verbindungsabbruch.
-  async function callRetry(path, key, body, signal, onRetry) {
-    for (let i = 0; ; i++) {
-      try { return await call(path, key, body, signal); }
-      catch (e) {
-        if (e && e.name === 'AbortError') throw e;
-        if (!(e.code === 'busy' || e.code === 'net') || i >= RETRY_WAIT.length) throw e;
-        if (onRetry) onRetry(i + 2, RETRY_WAIT.length + 1);
-        await sleep(RETRY_WAIT[i], signal);
-      }
-    }
-  }
-
   async function call(path, key, body, signal) {
     let res;
     try {
@@ -157,6 +146,41 @@
     };
   }
 
+  // Verfügbare Flash-Modelle für diesen Schlüssel abfragen (kostet kein Kontingent), 1 Tag merken.
+  // Reihenfolge: neueste Flash, neueste Flash-Lite, dann ältere – so gibt es bei Überlastung Ausweichmodelle.
+  function rankModels(names) {
+    const ver = (n) => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
+    const ok = names.filter((n) => /^gemini-[\d.]+-flash(-lite)?$/.test(n) && ver(n) >= 2);
+    const flash = ok.filter((n) => !n.endsWith('-lite')).sort((a, b) => ver(b) - ver(a));
+    const lite = ok.filter((n) => n.endsWith('-lite')).sort((a, b) => ver(b) - ver(a));
+    const out = [];
+    for (let i = 0; out.length < MAX_MODELS && (i < flash.length || i < lite.length); i++) {
+      if (flash[i]) out.push(flash[i]);
+      if (lite[i] && out.length < MAX_MODELS) out.push(lite[i]);
+    }
+    return out;
+  }
+  async function models(key, signal) {
+    try {
+      const c = JSON.parse(localStorage.getItem(MODEL_CACHE) || 'null');
+      if (c && c.k === key.slice(-6) && Date.now() - c.t < 864e5 && c.m.length) return c.m;
+    } catch { /* ignorieren */ }
+    try {
+      const d = await call('/models?pageSize=1000', key, null, signal);
+      const names = (d.models || [])
+        .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => String(m.name || '').replace(/^models\//, ''));
+      const m = rankModels(names);
+      if (m.length) {
+        try { localStorage.setItem(MODEL_CACHE, JSON.stringify({ k: key.slice(-6), t: Date.now(), m })); } catch { /* ignorieren */ }
+        return m;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') throw e; }
+    return FALLBACK_MODELS;
+  }
+
+  const SHORT = { busy: 'überlastet', net: 'keine Verbindung', quota: 'Limit erreicht', model: 'nicht verfügbar', bad: 'abgelehnt', recitation: 'wörtlich blockiert', empty: 'leer', long: 'zu lang', parse: 'unvollständig' };
+
   // Hauptfunktion: Fotos -> {title, serv, time, cat, ings, steps, model}
   async function extract(files, opts) {
     const o = opts || {};
@@ -171,53 +195,55 @@
       try { imgs.push(await prepImage(f)); } catch { throw new AIError('Ein Foto konnte nicht gelesen werden.', 'img'); }
     }
     const cats = o.cats && o.cats.length ? o.cats : ['Eigene Rezepte'];
+    let pool = await models(key, o.signal);
+    const log = [];           // für die Fehleranzeige: welches Modell hat was geantwortet
     let lastErr = null;
-    for (const model of MODELS) {
-      // Variante 1: genaue Übertragung. Blockt Google wegen „Rezitation“ (wörtlicher Text),
-      // wird die Zubereitung in eigenen Worten neu angefordert.
-      for (const paraphrase of [false, true]) {
-        status('ai', model);
-        const body = {
-          contents: [{ parts: [{ text: promptText(cats, imgs.length, paraphrase) }, ...imgs.map((d) => ({ inline_data: { mime_type: 'image/jpeg', data: d } }))] }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseJsonSchema: schema(cats),
-            temperature: 0.1,
-            maxOutputTokens: 8192,
-            thinkingConfig: { thinkingLevel: 'LOW' }
+    let paraphrase = false;   // nach einer „Rezitations“-Sperre die Zubereitung in eigenen Worten anfordern
+    const simple = new Set(); // Modelle, die eine Einstellung nicht kennen -> schlichte Anfrage
+
+    const body = (model) => {
+      const contents = [{ parts: [{ text: promptText(cats, imgs.length, paraphrase) }, ...imgs.map((d) => ({ inline_data: { mime_type: 'image/jpeg', data: d } }))] }];
+      return simple.has(model)
+        ? { contents, generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }
+        : { contents, generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema(cats), temperature: 0.1, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'LOW' } } };
+    };
+
+    for (let round = 0; round < ROUND_WAIT.length && pool.length; round++) {
+      if (ROUND_WAIT[round]) { status('wait', null, round + 1, ROUND_WAIT.length, ROUND_WAIT[round]); await sleep(ROUND_WAIT[round], o.signal); }
+      const next = [];
+      for (let i = 0; i < pool.length; i++) {
+        const model = pool[i];
+        status(round === 0 && i === 0 ? 'ai' : 'try', model, round + 1, ROUND_WAIT.length);
+        let data = null, keep = false;
+        for (let attempt = 0; attempt < 3 && !data; attempt++) {
+          try { data = await call(`/models/${model}:generateContent`, key, body(model), o.signal); }
+          catch (e) {
+            if (e && e.name === 'AbortError') throw e;
+            lastErr = e; log.push(model + ': ' + (SHORT[e.code] || e.code));
+            if (e.code === 'bad' && !simple.has(model) && /thinking|schema|generation_?config|response/i.test(e.message)) { simple.add(model); continue; }
+            if (e.code === 'key' || e.code === 'key-new') { e.details = log.join(' · '); throw e; }
+            keep = e.code === 'busy' || e.code === 'net'; // später nochmal probieren
+            break;
           }
-        };
-        let data;
-        try {
-          data = await callRetry(`/models/${model}:generateContent`, key, body, o.signal, (n, of) => status('retry', model, n, of));
-        } catch (e) {
-          if (e && e.name === 'AbortError') throw e;
-          lastErr = e;
-          // Falls das Modell eine Einstellung nicht kennt: einmal ganz schlicht nachfragen.
-          if (e.code === 'bad' && /thinking|schema|generation_config|generationConfig/i.test(e.message)) {
-            try {
-              data = await call(`/models/${model}:generateContent`, key, { contents: body.contents, generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }, o.signal);
-            } catch (e2) { if (e2 && e2.name === 'AbortError') throw e2; lastErr = e2; }
-          }
-          if (!data) {
-            if (['model', 'quota', 'busy', 'net', 'bad'].includes(lastErr.code)) { status('next', model); break; } // nächstes Modell
-            throw lastErr;
-          }
+          const { text, finish } = readText(data);
+          if (finish === 'SAFETY' || finish === 'PROHIBITED_CONTENT') throw new AIError('Google hat die Bilder abgelehnt.', 'blocked');
+          if (finish === 'RECITATION' && !paraphrase) { paraphrase = true; data = null; log.push(model + ': ' + SHORT.recitation); continue; }
+          if (!text) { lastErr = new AIError('Die KI hat keine Antwort geliefert.', 'empty'); log.push(model + ': ' + SHORT.empty); keep = true; data = null; break; }
+          let r;
+          try { r = parseResult(text); } catch (e) { lastErr = e; log.push(model + ': ' + SHORT.parse); keep = true; data = null; break; }
+          if (finish === 'MAX_TOKENS' && !r.steps.length) { lastErr = new AIError('Das Rezept war zu lang für eine Antwort. Versuch es mit weniger Fotos auf einmal.', 'long'); log.push(model + ': ' + SHORT.long); data = null; break; }
+          if (!r.found || (!r.ings.length && !r.steps.length)) throw new AIError('Auf den Fotos wurde kein Rezept erkannt.', 'norecipe');
+          r.model = model; r.paraphrased = paraphrase; r.log = log;
+          return r;
         }
-        const { text, finish } = readText(data);
-        if (finish === 'RECITATION' && !paraphrase) { lastErr = new AIError('Google hat die wörtliche Übernahme blockiert.', 'recitation'); continue; }
-        if (finish === 'SAFETY' || finish === 'PROHIBITED_CONTENT') throw new AIError('Google hat die Bilder abgelehnt.', 'blocked');
-        if (!text) { lastErr = new AIError('Die KI hat keine Antwort geliefert.', 'empty'); continue; }
-        const r = parseResult(text);
-        if (finish === 'MAX_TOKENS' && !r.steps.length) { lastErr = new AIError('Das Rezept war zu lang für eine Antwort.', 'long'); break; }
-        if (!r.found || (!r.ings.length && !r.steps.length)) throw new AIError('Auf den Fotos wurde kein Rezept erkannt.', 'norecipe');
-        r.model = model;
-        r.paraphrased = paraphrase;
-        return r;
+        if (keep) next.push(model);
       }
+      pool = next;
     }
-    throw lastErr || new AIError('Die Erkennung hat nicht geklappt.', 'other');
+    const err = lastErr || new AIError('Die Erkennung hat nicht geklappt.', 'other');
+    err.details = log.join(' · ');
+    throw err;
   }
 
-  g.AI = { getKey, setKey, testKey, extract, parseResult, MAX_IMAGES, AIError };
+  g.AI = { getKey, setKey, testKey, extract, parseResult, rankModels, MAX_IMAGES, AIError };
 })(window);

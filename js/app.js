@@ -1008,10 +1008,10 @@
       const r = await AI.extract(aiFiles, {
         signal: aiAbort.signal,
         cats: CATS,
-        onStatus: (s, model, n, of) => {
+        onStatus: (s, model, n, of, ms) => {
           if (s === 'ai') aiBusy(true, 'Die KI liest das Rezept … das dauert meist 5–20 Sekunden.');
-          if (s === 'retry') aiBusy(true, `Google ist gerade ausgelastet – neuer Versuch (${n}/${of}) …`);
-          if (s === 'next') aiBusy(true, 'Google ist ausgelastet – die App versucht es mit einem anderen Gemini-Modell …');
+          if (s === 'try') aiBusy(true, `Google ist ausgelastet – Versuch mit ${model.replace('gemini-', 'Gemini ')}${n > 1 ? ` (Runde ${n}/${of})` : ''} …`);
+          if (s === 'wait') aiBusy(true, `Alle Gemini-Modelle sind gerade ausgelastet. Neuer Anlauf in ${Math.round(ms / 1000)} Sekunden (Runde ${n}/${of}) …`);
         }
       });
       aiAbort = null;
@@ -1024,6 +1024,7 @@
       aiAbort = null;
       if (err && err.name === 'AbortError') { aiBusy(false, ''); return; }
       aiBusy(false, (err && err.message) || 'Die Erkennung hat nicht geklappt.');
+      if (err && err.details) $('#ai-status').insertAdjacentHTML('beforeend', `<small class="ai-log">${esc(err.details)}</small>`);
       if (err && err.code === 'key') $('#ai-btns').insertAdjacentHTML('beforeend', `<button class="btn plain full" data-im="setup">${icon('gear')}Schlüssel ändern</button>`);
     }
   }

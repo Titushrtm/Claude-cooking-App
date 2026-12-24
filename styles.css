@@ -627,3 +627,5 @@ body.has-timers.locked .update-banner { bottom: calc(74px + var(--safe-b)); }
 #key-status { margin-top: 14px; }
 .spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--fill-2, rgba(120, 88, 58, .2)); border-top-color: var(--tint); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.ai-status { flex-wrap: wrap; }
+.ai-status .ai-log { flex-basis: 100%; font-size: 12px; line-height: 1.35; opacity: .75; color: var(--label-2); }
