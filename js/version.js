@@ -1,9 +1,10 @@
 // Einzige Stelle für die Versionsnummer. Wird von der App und vom Service Worker gelesen.
 // Bei jedem Update: Nummer erhöhen und oben in APP_CHANGES einen Eintrag ergänzen.
 (function (g) {
-  g.APP_VERSION = '3.2';
-  g.APP_DATE = '23.12.2026';
+  g.APP_VERSION = '3.3';
+  g.APP_DATE = '24.12.2026';
   g.APP_CHANGES = [
+    ['3.3', '24.12.2026', '80 neue gezeichnete Rezeptbilder: jetzt haben 131 von 150 Rezepten eine Skizze'],
     ['3.2', '23.12.2026', 'Fehlerbehebungen: keine leere Fläche mehr oben, Zurück-Knopf in der Kopfleiste, Rezeptseite mit Leiste beim Scrollen, bessere Lesbarkeit im Dunkelmodus, runde Platzhalter, Korrekturen für kleine iPhones'],
     ['3.1', '22.12.2026', 'Vorschläge direkt im Vorrat („Damit kannst du kochen“), schwebende Anzeige beim Scrollen, einfachste Rezepte zuerst'],
     ['3.0', '22.12.2026', 'Neues Design im Kochbuch-Stil: Startseite „Heute“, gezeichnete Rezeptbilder, Bildkarten, eigener Vorrat-Tab, warmer Dunkelmodus, neues App-Icon'],
