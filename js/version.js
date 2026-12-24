@@ -1,9 +1,10 @@
 // Einzige Stelle für die Versionsnummer. Wird von der App und vom Service Worker gelesen.
 // Bei jedem Update: Nummer erhöhen und oben in APP_CHANGES einen Eintrag ergänzen.
 (function (g) {
-  g.APP_VERSION = '3.7';
+  g.APP_VERSION = '3.8';
   g.APP_DATE = '24.12.2026';
   g.APP_CHANGES = [
+    ['3.8', '24.12.2026', 'Synchronisierung zwischen Geräten über Firebase mit Sync-Code und QR-Code (wird aktiv, sobald das Firebase-Projekt eingetragen ist)'],
     ['3.7', '24.12.2026', 'Neue Kategorie Familienrezeptbuch (18 Rezepte), Sammlungsrezepte direkt bearbeiten und zurücksetzen, Beschreibung und Zwischenüberschriften bei Zutaten, Knöpfe im Kochmodus repariert, kein Zoomen mehr bei Doppeltipp'],
     ['3.6', '24.12.2026', 'KI-Erkennung: nutzt alle für deinen Schlüssel verfügbaren Gemini-Modelle, wechselt bei Überlastung sofort und versucht es in bis zu 3 Runden; Fehlermeldung zeigt, was jedes Modell geantwortet hat'],
     ['3.5', '24.12.2026', 'KI-Erkennung: automatische neue Versuche, wenn Googles Server überlastet sind (Fehler 503)'],

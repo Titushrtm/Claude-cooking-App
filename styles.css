@@ -639,3 +639,26 @@ body.has-timers.locked .update-banner { bottom: calc(74px + var(--safe-b)); }
 .row.ing-head + .row::before { display: none; }
 textarea.area.small { min-height: 76px; }
 .photo-pick img.sk { background: var(--paper, #f6efe3); object-fit: contain; }
+
+/* 3.8: Synchronisierung */
+.d-actions.two { grid-template-columns: 1fr 1fr; }
+.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .02em; }
+.field input.mono { font-size: 16px; }
+.sy-intro { background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin: 8px 0 18px; font-size: 15px; line-height: 1.45; }
+.sy-intro p { margin: 0; }
+.sy-intro p + p { margin-top: 8px; }
+.sy-lead { margin-top: 0; }
+.sy-state { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px 16px; margin: 8px 0 4px; font-size: 15px; line-height: 1.35; }
+.sy-state .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+.sy-state.busy .dot { background: var(--orange, #d9893f); animation: pulse 1.2s ease-in-out infinite; }
+.sy-state.off .dot { background: var(--label-2); }
+.sy-state.err .dot { background: var(--red); }
+.sy-state.err { color: var(--red); }
+@keyframes pulse { 50% { opacity: .35; } }
+.sy-qr { width: min(220px, 70%); margin: 6px auto 0; padding: 12px; background: #fff; border-radius: 14px; box-shadow: 0 0 0 .5px var(--sep); }
+.sy-qr svg { display: block; width: 100%; height: auto; }
+.sy-code { text-align: center; font-size: 17px; line-height: 1.5; margin: 12px 0 0; color: var(--label); }
+.sy-cam { position: relative; margin: 4px 0 0; border-radius: var(--radius); overflow: hidden; background: #000; aspect-ratio: 1; max-height: 360px; }
+.sy-cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sy-frame { position: absolute; inset: 18%; border: 3px solid rgba(255, 255, 255, .85); border-radius: 18px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .28); }
+.sy-rows .row-title, .sy-rows .row-sub { display: block; }

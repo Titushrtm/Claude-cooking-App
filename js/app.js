@@ -68,6 +68,7 @@
         folded: { p: [...folded.p], r: [...folded.r] }, timers, edits
       }));
     } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); }
+    if (window.Sync) Sync.changed();
   }
 
   const idb = new Promise((resolve) => {
@@ -85,9 +86,13 @@
       tx.oncomplete = () => res(r && r.result); tx.onerror = () => res(null);
     });
   }
-  const photoPut = (id, blob) => photoOp('readwrite', (s) => s.put(blob, id));
+  // „raw“: ohne Meldung an den Sync (für Fotos, die vom anderen Gerät kommen)
+  const rawPhotoPut = (id, blob) => { photoUrls.delete(id); return photoOp('readwrite', (s) => s.put(blob, id)); };
+  const rawPhotoDel = (id) => { photoUrls.delete(id); return photoOp('readwrite', (s) => s.delete(id)); };
+  const photoPut = (id, blob) => rawPhotoPut(id, blob).then((r) => { if (window.Sync) Sync.photoChanged(id); return r; });
+  const photoDel = (id) => rawPhotoDel(id).then((r) => { if (window.Sync) Sync.photoChanged(id); return r; });
   const photoGet = (id) => photoOp('readonly', (s) => s.get(id));
-  const photoDel = (id) => { photoUrls.delete(id); return photoOp('readwrite', (s) => s.delete(id)); };
+  const photoIds = () => photoOp('readonly', (s) => s.getAllKeys()).then((k) => (k || []).map(String));
   const photoUrls = new Map();
   async function photoUrl(id) {
     if (photoUrls.has(id)) return photoUrls.get(id);
@@ -1689,6 +1694,11 @@
         <button class="row" data-m="aikey"><span class="ico-box">${icon('photo')}</span><span class="row-main row-title">Gemini-API-Schlüssel</span><span class="row-trail">${AI.getKey() ? 'Eingerichtet' : 'Fehlt'}</span>${icon('chev', 'chev')}</button>
       </div>
       <p class="group-foot">Damit liest die App Rezepte direkt aus Fotos und Screenshots.</p>
+      <div class="group-head">Geräte synchronisieren</div>
+      <div class="group">
+        <button class="row" data-m="sync"><span class="ico-box">${icon('sync')}</span><span class="row-main row-title">Synchronisierung</span><span class="row-trail">${esc(syncTrail())}</span>${icon('chev', 'chev')}</button>
+      </div>
+      <p class="group-foot">iPhone und iPad mit demselben Vorrat, denselben Rezepten, demselben Wochenplan und derselben Einkaufsliste.</p>
       <div class="group-head">Daten übertragen</div>
       <div class="group">
         <button class="row" data-m="export"><span class="ico-box">${icon('share')}</span><span class="row-main row-title">Backup exportieren</span>${icon('chev', 'chev')}</button>
@@ -1705,7 +1715,7 @@
         <button class="row" data-m="changes"><span class="row-main row-title">Was ist neu</span><span class="row-trail">${esc(APP_VERSION)}</span>${icon('chev', 'chev')}</button>
         <button class="row tint" data-m="update">Nach Updates suchen</button>
       </div>
-      <p class="group-foot">${COLL.length} Rezepte in der Sammlung · ${own.length} eigene · ${fav.size} Favoriten<br>Alle Daten bleiben auf diesem Gerät.</p>
+      <p class="group-foot">${COLL.length} Rezepte in der Sammlung · ${own.length} eigene · ${fav.size} Favoriten<br>${Sync.state().code ? 'Deine Daten werden über Firebase zwischen deinen Geräten abgeglichen.' : 'Alle Daten bleiben auf diesem Gerät.'}</p>
       <p class="version">Version ${esc(APP_VERSION)} · ${esc(APP_DATE)}</p>`;
   }
   $('#more').addEventListener('click', (e) => {
@@ -1713,6 +1723,7 @@
     const a = b.dataset.m;
     if (a === 'import') openImport();
     if (a === 'aikey') openKeySheet();
+    if (a === 'sync') openSyncSheet();
     if (a === 'new') openEditor();
     if (a === 'export') exportBackup();
     if (a === 'update') checkUpdate(true);
@@ -1726,7 +1737,7 @@
     }
     if (a === 'restore') $('#file-backup').click();
     if (a === 'clearpantry') actionSheet('Alle Zutaten aus dem Vorrat entfernen?', [{ label: 'Vorrat leeren', danger: true, fn: () => { pantry.clear(); soon.clear(); save(); toast('Vorrat geleert'); } }]);
-    if (a === 'wipe') actionSheet('Eigene Rezepte, Änderungen an Sammlungsrezepten, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht. Tipp: Vorher ein Backup exportieren.', [{
+    if (a === 'wipe') actionSheet('Eigene Rezepte, Änderungen an Sammlungsrezepten, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht.' + (Sync.state().code ? ' Achtung: Auch auf den verbundenen Geräten wird alles gelöscht.' : '') + ' Tipp: Vorher ein Backup exportieren.', [{
       label: 'Alles löschen', danger: true, fn: async () => {
         for (const r of own) if (r.photo) await photoDel(r.id);
         for (const [id, e] of Object.entries(edits)) if (e.photo) await photoDel(id);
@@ -1800,7 +1811,7 @@
   let swReg = null, pendingVersion = null;
   const busy = () => stack.length > 0 || cook || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   // Erst alle App-Dateien frisch vom Server holen (überschreibt den Browser-Cache), dann neu laden.
-  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/ai.js', 'js/app.js'];
+  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/ai.js', 'js/sync-config.js', 'js/sync.js', 'js/vendor/qrcode.js', 'js/app.js'];
   let applying = false;
   async function applyUpdate() {
     if (applying) return; applying = true;
@@ -1845,6 +1856,234 @@
   // =====================================================================
   // Start
   // =====================================================================
+  // =====================================================================
+  // Synchronisierung (Firebase, per Sync-Code) – siehe js/sync.js
+  // =====================================================================
+  // Jeder Bereich liefert seine Einträge als Objekt {id: Wert} und übernimmt Änderungen vom anderen Gerät.
+  const flagArea = (getSet) => ({
+    get: () => Object.fromEntries([...getSet()].filter(Boolean).map((k) => [k, 1])),
+    apply: (ch) => { const set = getSet(); for (const { id, value } of ch) value === undefined ? set.delete(id) : set.add(id); }
+  });
+  const listArea = (getList, setList, newFirst) => ({
+    get: () => Object.fromEntries(getList().filter((x) => x && x.id).map((x) => [x.id, x])),
+    apply: (ch) => {
+      let list = getList();
+      for (const { id, value } of ch) {
+        const i = list.findIndex((x) => x.id === id);
+        if (value === undefined) { if (i >= 0) list = list.filter((x) => x.id !== id); }
+        else if (i >= 0) list[i] = value;
+        else if (newFirst) list.unshift(value); else list.push(value);
+      }
+      setList(list);
+    }
+  });
+  const mapArea = (getMap) => ({
+    get: () => getMap(),
+    apply: (ch) => { const m = getMap(); for (const { id, value } of ch) { if (value === undefined) delete m[id]; else m[id] = value; } }
+  });
+  const SYNC_AREAS = {
+    pantry: flagArea(() => pantry),
+    soon: flagArea(() => soon),
+    fav: flagArea(() => fav),
+    shop: listArea(() => shop, (l) => { shop = l; }),
+    plan: listArea(() => plan, (l) => { plan = l; }),
+    own: listArea(() => own, (l) => { own = l; }, true),
+    shopFreq: mapArea(() => shopFreq),
+    hist: mapArea(() => hist),
+    edits: mapArea(() => edits),
+    settings: {
+      get: () => ({ planServ }),
+      apply: (ch) => { for (const { id, value } of ch) if (id === 'planServ' && value) planServ = +value || 2; }
+    }
+  };
+  // Änderungen vom anderen Gerät sind da: speichern und neu zeichnen (offene Formulare bleiben unberührt).
+  function syncApplied(touched) {
+    if (touched.has('edits')) rebuildColl();
+    save();
+    updateBadge();
+    renderView();
+    if (detail) renderDetail();
+  }
+  async function clearSyncedData() {
+    for (const id of await photoIds()) await rawPhotoDel(id);
+    pantry.clear(); own = []; fav.clear(); shop = []; shopFreq = {}; soon.clear(); plan = []; hist = {}; edits = {};
+    rebuildColl(); save();
+  }
+  const hasLocalData = () => !!(pantry.size || own.length || fav.size || shop.length || plan.length || soon.size || Object.keys(hist).length || Object.keys(edits).length);
+
+  function syncTrail() {
+    const s = Sync.state();
+    if (!s.code) return s.configured ? 'Aus' : 'Nicht eingerichtet';
+    return { online: 'Verbunden', sending: 'Sendet …', connecting: 'Verbinde …', offline: 'Offline', error: 'Fehler' }[s.status] || 'Verbunden';
+  }
+  function syncStatusText(s) {
+    if (s.status === 'error') return { cls: 'err', text: s.error || 'Fehler bei der Synchronisierung' };
+    if (s.status === 'offline') return { cls: 'off', text: 'Offline – deine Änderungen werden gesendet, sobald wieder Internet da ist.' };
+    if (s.status === 'connecting') return { cls: 'busy', text: 'Verbinde mit Firebase …' };
+    if (s.status === 'sending') return { cls: 'busy', text: 'Änderungen werden gesendet …' };
+    return { cls: 'ok', text: 'Verbunden – alles ist abgeglichen.' + (s.last ? ` Zuletzt ${new Date(s.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.` : '') };
+  }
+
+  // ----- Fenster „Synchronisierung“ -----
+  let syncView = null; // 'start' | 'join' | 'on'
+  function openSyncSheet() {
+    sheetDirty = false;
+    openSheet(`
+      <div class="sheet-bar"><span></span><h2>Synchronisierung</h2><button class="r" data-sy="close">Fertig</button></div>
+      <div class="sheet-body" id="sy-body"></div>`, () => { stopQrScan(); syncView = null; if (!$('#v-more').hidden) renderMore(); });
+    renderSyncSheet(Sync.state().code ? 'on' : 'start');
+  }
+  function renderSyncSheet(v) {
+    syncView = v;
+    const body = $('#sy-body'); if (!body) return;
+    const s = Sync.state();
+    if (!s.configured) {
+      body.innerHTML = `<div class="sy-intro"><p>Die Synchronisierung ist eingebaut, aber die Verbindung zu Firebase ist noch nicht eingetragen.</p><p>Sobald das Firebase-Projekt angelegt und in der App hinterlegt ist, kannst du hier iPhone und iPad verbinden.</p></div>`;
+      return;
+    }
+    if (v === 'start') {
+      body.innerHTML = `
+        <div class="sy-intro"><p>Verbinde iPhone und iPad: Dann haben beide denselben Vorrat, dieselben Rezepte, denselben Wochenplan und dieselbe Einkaufsliste. Änderungen erscheinen nach ein, zwei Sekunden auf dem anderen Gerät.</p></div>
+        <div class="group sy-rows">
+          <button class="row" data-sy="new"><span class="ico-box">${icon('sync')}</span><span class="row-main"><span class="row-title">Dieses Gerät zuerst verbinden</span><span class="row-sub">Erstellt einen neuen Sync-Code</span></span>${icon('chev', 'chev')}</button>
+          <button class="row" data-sy="join"><span class="ico-box">${icon('qr')}</span><span class="row-main"><span class="row-title">Mit einem anderen Gerät verbinden</span><span class="row-sub">Sync-Code scannen oder eingeben</span></span>${icon('chev', 'chev')}</button>
+        </div>
+        <p class="group-foot">Fang auf dem Gerät an, auf dem schon deine Daten sind, und verbinde danach das andere. Dein Gemini-Schlüssel wird nicht übertragen.</p>
+        <div class="ai-status" id="sy-status" hidden></div>`;
+      return;
+    }
+    if (v === 'join') {
+      body.innerHTML = `
+        <div class="group-head">Code vom anderen Gerät</div>
+        <p class="group-foot sy-lead">Öffne auf dem anderen Gerät <b>Einstellungen → Synchronisierung</b>. Dort steht der QR-Code.</p>
+        <div class="sy-cam" id="sy-cam" hidden><video id="sy-video" playsinline muted></video><span class="sy-frame"></span></div>
+        <div class="d-actions"><button class="btn full" data-sy="scan" id="sy-scanbtn">${icon('qr')}QR-Code scannen</button></div>
+        <div class="group-head">Oder Code eingeben</div>
+        <div class="group"><div class="field"><input class="left mono" id="sy-code" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-…"></div></div>
+        <div class="d-actions two"><button class="btn plain" data-sy="paste">${icon('paste')}Einfügen</button><button class="btn" data-sy="connect">Verbinden</button></div>
+        <div class="ai-status" id="sy-status" hidden></div>
+        <div class="d-actions"><button class="btn plain full" data-sy="back">Zurück</button></div>`;
+      return;
+    }
+    // verbunden
+    const qr = qrcode(0, 'M'); qr.addData(Sync.PREFIX + s.code); qr.make();
+    const st = syncStatusText(s);
+    body.innerHTML = `
+      <div class="sy-state ${st.cls}" id="sy-state"><span class="dot"></span><span>${esc(st.text)}</span></div>
+      <div class="group-head">Weiteres Gerät verbinden</div>
+      <div class="sy-qr">${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
+      <p class="sy-code mono" aria-label="${esc(s.code)}">${esc(s.code.slice(0, 19))}<br>${esc(s.code.slice(20))}</p>
+      <div class="d-actions two"><button class="btn plain" data-sy="copy">${icon('paste')}Kopieren</button><button class="btn plain" data-sy="share">${icon('share')}Teilen</button></div>
+      <p class="group-foot">Auf dem anderen Gerät: <b>Einstellungen → Synchronisierung → Mit einem anderen Gerät verbinden</b> und diesen QR-Code scannen.</p>
+      <p class="group-foot">Wer diesen Code kennt, sieht eure Rezepte und Listen. Gib ihn nur an Personen weiter, die mitplanen sollen. Dein Gemini-Schlüssel wird nicht übertragen.</p>
+      <div class="group" style="margin-top:22px"><button class="row danger" data-sy="off">Dieses Gerät trennen</button></div>`;
+  }
+  function syncMsg(text, busy) {
+    const el = $('#sy-status'); if (!el) return;
+    el.hidden = !text; el.className = 'ai-status' + (busy ? ' busy' : ' err');
+    el.innerHTML = busy ? `<span class="spin"></span><span>${esc(text)}</span>` : esc(text || '');
+  }
+  async function syncConnect(code, mode) {
+    syncMsg(mode === 'new' ? 'Daten werden hochgeladen …' : 'Verbinde …', true);
+    $$('#sy-body button').forEach((b) => { b.disabled = true; });
+    try {
+      await Sync.connect(code, mode);
+      if (mode !== 'new') { rebuildColl(); updateBadge(); renderView(); }
+      renderSyncSheet('on');
+      toast(mode === 'new' ? 'Sync-Code erstellt' : 'Geräte verbunden');
+    } catch (e) {
+      $$('#sy-body button').forEach((b) => { b.disabled = false; });
+      syncMsg((e && e.message) || 'Verbinden hat nicht geklappt.');
+    }
+  }
+  function syncJoin(raw) {
+    const code = Sync.normCode(raw);
+    if (!code) { syncMsg('Der Code ist unvollständig. Er hat 32 Zeichen (8 Vierergruppen).'); return; }
+    if (!hasLocalData()) return syncConnect(code, 'replace');
+    actionSheet('Auf diesem Gerät sind schon Daten. Was soll damit passieren?', [
+      { label: 'Durch die Daten des anderen Geräts ersetzen', fn: () => syncConnect(code, 'replace') },
+      { label: 'Mit den Daten des anderen Geräts zusammenführen', fn: () => syncConnect(code, 'merge') }
+    ]);
+  }
+
+  // QR-Code mit der Kamera lesen (jsQR wird erst bei Bedarf geladen).
+  let qrScan = null;
+  const loadScript = (src) => new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = no; document.head.appendChild(el); });
+  async function startQrScan() {
+    syncMsg('');
+    try {
+      if (!window.jsQR) await loadScript('js/vendor/jsqr.js');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error(), { name: 'NoCamera' });
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      if (syncView !== 'join') { stream.getTracks().forEach((t) => t.stop()); return; }
+      const v = $('#sy-video'); v.srcObject = stream; $('#sy-cam').hidden = false; $('#sy-scanbtn').hidden = true;
+      await v.play().catch(() => {});
+      const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+      qrScan = { stream, t: 0 };
+      const tick = () => {
+        if (!qrScan) return;
+        if (v.readyState >= 2 && v.videoWidth) {
+          const sc = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+          c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+          ctx.drawImage(v, 0, 0, c.width, c.height);
+          const r = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' });
+          const code = r && Sync.normCode(r.data);
+          if (code) { stopQrScan(); $('#sy-code').value = code; syncJoin(code); return; }
+        }
+        qrScan.t = setTimeout(tick, 150);
+      };
+      tick();
+    } catch (e) {
+      stopQrScan();
+      const n = e && e.name;
+      syncMsg(n === 'NotAllowedError' ? 'Die Kamera wurde nicht erlaubt. Gib den Code unten ein oder erlaube die Kamera für Safari in den iOS-Einstellungen.'
+        : n === 'NotFoundError' || n === 'NoCamera' ? 'Keine Kamera gefunden. Gib den Code unten ein.'
+          : 'Die Kamera ließ sich nicht starten. Gib den Code unten ein.');
+    }
+  }
+  function stopQrScan() {
+    if (!qrScan) return;
+    clearTimeout(qrScan.t); qrScan.stream.getTracks().forEach((t) => t.stop()); qrScan = null;
+    const cam = $('#sy-cam'); if (cam) cam.hidden = true;
+    const b = $('#sy-scanbtn'); if (b) b.hidden = false;
+  }
+
+  $('#sheet-panel').addEventListener('input', (e) => { if (e.target.id === 'sy-code') syncMsg(''); });
+  $('#sheet-panel').addEventListener('change', (e) => { if (e.target.id === 'sy-code') { const c = Sync.normCode(e.target.value); if (c) e.target.value = c; } });
+  $('#sheet-panel').addEventListener('keydown', (e) => { if (e.target.id === 'sy-code' && e.key === 'Enter') { e.preventDefault(); syncJoin(e.target.value); } });
+  $('#sheet-panel').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-sy]'); if (!b) return;
+    const a = b.dataset.sy;
+    if (a === 'close') return closeTop();
+    if (a === 'new') return syncConnect(Sync.newCode(), 'new');
+    if (a === 'join') return renderSyncSheet('join');
+    if (a === 'back') { stopQrScan(); return renderSyncSheet('start'); }
+    if (a === 'scan') return startQrScan();
+    if (a === 'connect') { stopQrScan(); return syncJoin($('#sy-code').value); }
+    if (a === 'paste') {
+      try { const t = (await navigator.clipboard.readText()).trim(); if (t) { $('#sy-code').value = Sync.normCode(t) || t; syncMsg(''); } else toast('Die Zwischenablage ist leer'); }
+      catch { $('#sy-code').focus(); toast('Halte ins Feld und tippe auf „Einfügen“'); }
+      return;
+    }
+    const code = Sync.state().code;
+    if (a === 'copy') { try { await navigator.clipboard.writeText(code); toast('Code kopiert'); } catch { toast('Kopieren nicht möglich'); } return; }
+    if (a === 'share') {
+      if (navigator.share) { try { await navigator.share({ text: `Sync-Code für „Was koche ich?“: ${code}` }); } catch { /* abgebrochen */ } }
+      else { try { await navigator.clipboard.writeText(code); toast('Code kopiert'); } catch { toast('Teilen nicht möglich'); } }
+      return;
+    }
+    if (a === 'off') {
+      return actionSheet('Dieses Gerät trennen? Deine Daten bleiben hier, werden aber nicht mehr mit den anderen Geräten abgeglichen.', [{
+        label: 'Trennen', danger: true, fn: () => { Sync.disconnect(); renderSyncSheet('start'); toast('Synchronisierung beendet'); }
+      }]);
+    }
+  });
+  function syncStatusChanged(s) {
+    if (!$('#v-more').hidden) renderMore();
+    const el = $('#sy-state');
+    if (el && syncView === 'on') { const st = syncStatusText(s); el.className = 'sy-state ' + st.cls; el.lastElementChild.textContent = st.text; }
+  }
+
   load();
   migrateV1();
   rebuildColl();
@@ -1852,4 +2091,8 @@
   renderTimers(); tick();
   showView('v-today');
   setupUpdates();
+  Sync.init({
+    areas: SYNC_AREAS, onApplied: syncApplied, clearLocal: clearSyncedData, onStatus: syncStatusChanged,
+    photos: { get: photoGet, put: rawPhotoPut, del: rawPhotoDel, ids: photoIds }
+  });
 })();
