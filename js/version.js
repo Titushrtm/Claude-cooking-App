@@ -1,9 +1,10 @@
 // Einzige Stelle für die Versionsnummer. Wird von der App und vom Service Worker gelesen.
 // Bei jedem Update: Nummer erhöhen und oben in APP_CHANGES einen Eintrag ergänzen.
 (function (g) {
-  g.APP_VERSION = '3.9';
+  g.APP_VERSION = '3.10';
   g.APP_DATE = '24.12.2026';
   g.APP_CHANGES = [
+    ['3.10', '24.12.2026', 'Abstände, Kopfleisten und Tippflächen auf iPhone, iPhone SE und iPad systematisch geprüft und korrigiert'],
     ['3.9', '24.12.2026', 'Synchronisierung ist aktiv: iPhone und iPad unter Einstellungen → Synchronisierung verbinden'],
     ['3.8', '24.12.2026', 'Synchronisierung zwischen Geräten über Firebase mit Sync-Code und QR-Code (wird aktiv, sobald das Firebase-Projekt eingetragen ist)'],
     ['3.7', '24.12.2026', 'Neue Kategorie Familienrezeptbuch (18 Rezepte), Sammlungsrezepte direkt bearbeiten und zurücksetzen, Beschreibung und Zwischenüberschriften bei Zutaten, Knöpfe im Kochmodus repariert, kein Zoomen mehr bei Doppeltipp'],

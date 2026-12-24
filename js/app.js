@@ -1118,7 +1118,7 @@
         </ol>
         <div class="group-head">Gemini-API-Schlüssel</div>
         <div class="group"><div class="field"><input class="left" id="key-in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${has ? 'Gespeichert – zum Ändern neu einfügen' : 'Schlüssel einfügen'}"></div></div>
-        <div class="d-actions"><button class="btn plain full" data-key="paste">${icon('paste')}Aus Zwischenablage einfügen</button></div>
+        <div class="d-actions"><button class="btn plain full" data-key="paste">${icon('paste')}Einfügen</button></div>
         <div class="ai-status" id="key-status" hidden></div>
         <p class="group-foot">Der Schlüssel bleibt nur auf diesem Gerät. Er ist nicht im Backup – auf dem iPad trägst du ihn einmal separat ein. Fotos, die du erkennen lässt, werden an Google geschickt.</p>
         ${has ? `<div class="group" style="margin-top:22px"><button class="row danger" data-key="remove">Schlüssel entfernen</button></div>` : ''}
@@ -1208,7 +1208,7 @@
     if (u) u.innerHTML = cooked.usable.map((k) => `<button class="row ing ${cooked.used.has(k) ? 'have' : ''}" data-ck="use" data-k="${esc(k)}">
         <span class="mark">${icon('check')}</span><span class="row-main"><span class="row-title">${esc(k)}</span></span>${soon.has(k) ? '<span class="tag"><span class="soon-tag">muss weg</span></span>' : ''}</button>`).join('');
     $('#ck-stars').innerHTML = [1, 2, 3, 4, 5].map((n) => `<button class="star ${n <= cooked.rating ? 'on' : ''}" data-ck="star" data-n="${n}" aria-label="${n} Sterne">${icon('star')}</button>`).join('') +
-      `<span class="rate-txt">${['Noch nicht bewertet', 'Naja', 'Ganz okay', 'Gut', 'Sehr gut', 'Super!'][cooked.rating]}</span>`;
+      `<span class="rate-txt">${['Ohne Bewertung', 'Naja', 'Ganz okay', 'Gut', 'Sehr gut', 'Super!'][cooked.rating]}</span>`;
   }
   $('#sheet-panel').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ck]'); if (!b || !cooked) return;
@@ -1528,7 +1528,7 @@
     if (done.length) {
       html += `<div class="group-head"><span>Erledigt · ${done.length}</span><button data-act="clear">Löschen</button></div>
         <div class="group">${done.map(shopRow).join('')}</div>
-        <div class="d-actions"><button class="btn plain full" data-act="topantry">Erledigte in den Vorrat übernehmen</button></div>`;
+        <div class="d-actions"><button class="btn plain full" data-act="topantry">In den Vorrat übernehmen</button></div>`;
     }
     el.innerHTML = html;
   }
