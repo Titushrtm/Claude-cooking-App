@@ -11,14 +11,14 @@ In Safari öffnen → Teilen → **Zum Home-Bildschirm**.
 - **Vorrat:** Zutaten nach Kategorien (zuklappbar) oder per Suche auswählen. Die Auswahl bleibt gespeichert. Oben im Vorrat steht „Damit kannst du kochen“ mit den einfachsten passenden Rezepten; beim Scrollen zeigt eine schwebende Anzeige, wie viele sofort kochbar sind. Salz, Pfeffer, Öl und Wasser zählen immer als vorhanden.
 - **Was muss weg?** Zutaten im Vorrat gelb markieren. Rezepte, die sie verbrauchen, stehen in den Vorschlägen ganz oben.
 - **Vorschläge:** „Jetzt kochbar“, „Es fehlt 1 Zutat“ und „Es fehlen 2 Zutaten“, sortiert nach „am einfachsten“ (wenig fehlt, wenige Zutaten, kurze Zeit), filterbar nach vegetarisch, bis 30 Min, Favoriten und eigenen Rezepten. Kräuter und Gewürze zählen nicht als fehlend.
-- **150 deutsche Rezepte** fest eingebaut (offline): Pasta, Hausmannskost, Asiatisch, Mediterran, Suppen, Salate, Vegetarisch, Frühstück, Snacks, Süßes & Backen.
+- **Familienrezeptbuch** mit 18 Rezepten fest eingebaut (offline), direkt bearbeitbar und jederzeit auf das Original zurücksetzbar.
 - **Rezeptliste:** nach Kategorien gruppiert und zuklappbar.
 - **Rezeptdetail:** Portionen umrechnen, Zutaten mit einem Tipp im Vorrat abhaken, Favoriten, fehlende Zutaten auf die Einkaufsliste setzen.
 - **Kochmodus:** Schritt für Schritt mit großer Schrift. Der Bildschirm bleibt an.
 - **Timer:** Zeitangaben in Schritten („10 Minuten köcheln“) werden zu Timer-Knöpfen. Mehrere Timer gleichzeitig, mit Ton und Hinweis beim Ablauf.
 - **Gekocht!:** Nach dem Kochen aufgebrauchte Zutaten aus dem Vorrat nehmen, Sterne vergeben und Notizen speichern. Verlauf unter „Einstellungen“ und Filter „Schon gekocht“.
 - **Wochenplan:** Rezepte auf Tage legen und mit einem Tipp eine Einkaufsliste erstellen, in der gleiche Zutaten zusammengerechnet und Vorhandenes weggelassen wird.
-- **Eigene Rezepte:** von Hand anlegen, optional mit Foto, oder Sammlungsrezepte kopieren und anpassen.
+- **Eigene Rezepte:** von Hand anlegen, optional mit Foto, per KI aus Fotos übernehmen oder Text einfügen – wahlweise im Familienrezeptbuch einsortieren.
 - **Rezept aus Foto oder Text:** Text mit der iPhone-Texterkennung (Live Text) kopieren und einfügen. Die App teilt ihn in Titel, Portionen, Zeit, Zutaten und Schritte auf, danach prüfst du kurz und sicherst.
 - **Einkaufsliste:** Vorschläge schon beim Tippen („dos“ → Dosentomaten, tippfehlertolerant), häufig gekaufte Artikel mit einem Tipp. Nach Kategorien sortiert, abhaken, Erledigtes in den Vorrat übernehmen.
 - **Backup:** Export und Import als Datei, z. B. per AirDrop vom iPhone aufs iPad.

@@ -3,7 +3,7 @@
 importScripts('js/version.js');
 const CACHE = 'kochen-' + self.APP_VERSION;
 const SDK_CACHE = 'firebase-sdk';
-const SHELL = ['./', 'index.html', 'styles.css', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/ai.js', 'js/sync-config.js', 'js/sync.js', 'js/vendor/qrcode.js', 'js/app.js', 'manifest.json', 'icon-180.png', 'icon-192.png'];
+const SHELL = ['./', 'index.html', 'styles.css', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/images.js', 'js/ai.js', 'js/sync-config.js', 'js/sync.js', 'js/vendor/qrcode.js', 'js/app.js', 'manifest.json', 'icon-180.png', 'icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));

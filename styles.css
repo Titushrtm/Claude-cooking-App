@@ -683,3 +683,6 @@ textarea.area.small { min-height: 76px; }
 @media (max-width: 400px) { .sheet-bar { padding: 12px; gap: 8px; } .sheet-bar button { font-size: 16px; } .sheet-bar h2 { font-size: 15px; } }
 .rate-txt { white-space: nowrap; padding-left: 8px; }
 @media (max-width: 400px) { .star { padding: 3px; } .star svg { width: 27px; height: 27px; } .rate-txt { font-size: 14px; } }
+/* Laufende Timer: unten Platz lassen, damit die schwebende Anzeige keine Knöpfe verdeckt */
+body.has-timers main { padding-bottom: calc(var(--tabbar-h) + 52px + var(--dock-h, 56px) + var(--safe-b)); }
+body.has-timers .page-body { padding-bottom: calc(52px + var(--dock-h, 56px) + var(--safe-b)); }

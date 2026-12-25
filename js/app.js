@@ -119,6 +119,31 @@
     } finally { URL.revokeObjectURL(url); }
   }
 
+  // Version 3.11: Die mitgelieferte Sammlung (IDs „c-…“) wurde entfernt.
+  // Bearbeitete Sammlungsrezepte werden zu eigenen Rezepten (feste ID „u-c-…“, damit verbundene Geräte
+  // dasselbe Rezept erzeugen), alle übrigen Verweise auf „c-…“ werden gelöscht. Läuft bei jedem Start
+  // und nach Sync – „c-…“-Rezepte kann es nie mehr geben, das Aufräumen ist also immer sicher.
+  function dropOldCollection() {
+    let changed = false;
+    const moved = {};
+    for (const [id, e] of Object.entries(edits)) {
+      if (!id.startsWith('c-')) continue;
+      const nid = 'u-' + id;
+      if (e && e.title && !own.some((r) => r.id === nid)) {
+        own.unshift({ id: nid, title: String(e.title), cat: OWN_CAT, time: +e.time || null, serv: +e.serv || null,
+          ings: Array.isArray(e.ings) ? e.ings : [], steps: Array.isArray(e.steps) ? e.steps : [], desc: String(e.desc || ''), photo: !!e.photo });
+        if (e.photo) photoGet(id).then((b) => b && photoPut(nid, b)).then(() => photoDel(id));
+      }
+      moved[id] = nid; delete edits[id]; changed = true;
+    }
+    for (const id of [...fav]) if (id.startsWith('c-')) { fav.delete(id); if (moved[id]) fav.add(moved[id]); changed = true; }
+    for (const id of Object.keys(hist)) if (id.startsWith('c-')) { if (moved[id]) hist[moved[id]] = hist[id]; delete hist[id]; changed = true; }
+    const before = plan.length;
+    plan = plan.map((p) => (p.rid && p.rid.startsWith('c-') ? (moved[p.rid] ? { ...p, rid: moved[p.rid] } : null) : p)).filter(Boolean);
+    if (plan.length !== before || Object.keys(moved).length) changed = true;
+    return changed;
+  }
+
   // Übernahme der Daten aus dem ersten Prototyp.
   function migrateV1() {
     if (localStorage.getItem(KEY)) return;
@@ -479,8 +504,8 @@
       const best = prefer(soonFirst)[0] || ready[dayHash() % Math.max(1, Math.min(5, ready.length))] || prefer(ideas)[0];
       return { r: best.recipe, label: best.soonUsed.length ? 'Verbraucht, was weg muss' : best.missing.length ? 'Fast alles da' : 'Kannst du jetzt kochen', m: best };
     }
-    const pool = COLL.filter((r) => IMGS.has(r.id.slice(2)));
-    const r = (pool.length ? pool : COLL)[dayHash() % (pool.length || COLL.length)];
+    const list = all();
+    const r = list[dayHash() % list.length];
     return { r, label: 'Rezept des Tages', m: null };
   }
 
@@ -534,7 +559,7 @@
     const el = $('#ideas'); if (!el || view !== 'v-today') return;
     if (!pantry.size) {
       $('#ideas-filter').innerHTML = '';
-      const browse = COLL.filter((r) => IMGS.has(r.id.slice(2)));
+      const browse = all();
       const start = dayHash() % Math.max(1, browse.length);
       const six = [...browse.slice(start), ...browse.slice(0, start)].slice(0, 6);
       el.innerHTML = `<div class="cta">
@@ -581,14 +606,15 @@
 
   function recipeSections(list = all()) {
     const sections = [];
-    if (own.length) sections.push([OWN_CAT, list.filter((r) => r.own)]);
-    for (const c of CATS) sections.push([c, list.filter((r) => !r.own && r.cat === c)]);
+    const ownHere = list.filter((r) => r.own && !CATS.includes(r.cat));
+    if (ownHere.length) sections.push([OWN_CAT, ownHere]);
+    for (const c of CATS) sections.push([c, list.filter((r) => r.cat === c)]);
     return sections;
   }
 
   function renderRecipes() {
     $('#recipe-filter').innerHTML = REC_TOGGLES.map(([k, l]) => `<button class="chip ${recFilter[k] ? 'on' : ''}" data-f="${k}">${l}</button>`).join('') +
-      '<span class="divider"></span>' + CATS.map((c) => `<button class="chip ${recFilter.cat === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+      (CATS.length < 2 ? '' : '<span class="divider"></span>' + CATS.map((c) => `<button class="chip ${recFilter.cat === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join(''));
     const q = norm(recipeQuery);
     const words = q.split(/\s+/).filter(Boolean);
     const list = all().filter((r) => passes(r, recFilter) && (!recFilter.cat || r.cat === recFilter.cat) && words.every((w) => haystack(r).includes(w)));
@@ -883,7 +909,7 @@
     edit = { base: r, builtIn, photoBlob: null, photoRemoved: false };
     sheetDirty = !!notice;
     const catOpts = (builtIn ? CATS : [OWN_CAT, ...CATS]).map((c) => `<option ${c === r.cat ? 'selected' : ''}>${esc(c)}</option>`).join('');
-    if (builtIn && !notice) notice = 'Du bearbeitest ein Rezept aus der Sammlung. Über <b>•••</b> → <b>Auf Original zurücksetzen</b> holst du die ursprüngliche Fassung jederzeit zurück.';
+    if (builtIn && !notice) notice = 'Du bearbeitest ein Rezept aus dem Familienrezeptbuch. Über <b>•••</b> → <b>Auf Original zurücksetzen</b> holst du die ursprüngliche Fassung jederzeit zurück.';
     openSheet(`
       <div class="sheet-bar">
         <button class="l" data-ed="cancel">Abbrechen</button>
@@ -1050,7 +1076,7 @@
     try {
       const r = await AI.extract(aiFiles, {
         signal: aiAbort.signal,
-        cats: CATS,
+        cats: [OWN_CAT],
         onStatus: (s, model, n, of, ms) => {
           if (s === 'ai') aiBusy(true, 'Die KI liest das Rezept … das dauert meist 5–20 Sekunden.');
           if (s === 'try') aiBusy(true, `Google ist ausgelastet – Versuch mit ${model.replace('gemini-', 'Gemini ')}${n > 1 ? ` (Runde ${n}/${of})` : ''} …`);
@@ -1061,7 +1087,7 @@
       const known = r.ings.filter((l) => Core.resolve(l).known).length;
       const notice = `<b>Von der KI erkannt:</b> ${r.ings.length} Zutaten (${known} davon für die Suche), ${r.steps.length} Schritte${r.serv ? `, ${r.serv} Portionen` : ''}${r.time ? `, ${r.time} Min` : ''}. Bitte kurz mit dem Foto vergleichen und dann sichern.${r.paraphrased ? '<br>Die Zubereitung wurde in eigenen Worten zusammengefasst.' : ''}`;
       sheetDirty = false;
-      closeTop(() => openEditor({ id: null, title: r.title, cat: CATS.includes(r.cat) ? r.cat : OWN_CAT, time: r.time, serv: r.serv, ings: r.ings, steps: r.steps, photo: false }, notice));
+      closeTop(() => openEditor({ id: null, title: r.title, cat: OWN_CAT, time: r.time, serv: r.serv, ings: r.ings, steps: r.steps, photo: false }, notice));
       console.info('KI-Erkennung', r.model, Date.now() - t0, 'ms');
     } catch (err) {
       aiAbort = null;
@@ -1336,7 +1362,7 @@
     const favs = all().filter((r) => fav.has(r.id));
     if (favs.length) html += `<div class="group-head">Favoriten</div><div class="group">${favs.map((r) => row(r)).join('')}</div>`;
     if (own.length) html += `<div class="group-head">Eigene Rezepte</div><div class="group">${own.map((r) => row({ ...r, own: true })).join('')}</div>`;
-    html += `<div class="group-head">Alle Rezepte</div><div class="group">${[...COLL].sort((a, b) => a.title.localeCompare(b.title, 'de')).map((r) => row(r)).join('')}</div>`;
+    html += `<div class="group-head">Familienrezeptbuch</div><div class="group">${[...COLL].sort((a, b) => a.title.localeCompare(b.title, 'de')).map((r) => row(r)).join('')}</div>`;
     el.innerHTML = html;
   }
   $('#sheet-panel').addEventListener('input', debounce((e) => { if (e.target.id === 'pk-search') { sheetDirty = false; renderPicker(e.target.value); } }, 150));
@@ -1426,6 +1452,8 @@
     dock.innerHTML = timerHtml();
     dock.hidden = !timers.length || !!cook;
     document.body.classList.toggle('has-timers', timers.length > 0);
+    // Platz unter den Inhalten freihalten, damit die schwebende Timer-Anzeige nichts verdeckt
+    if (!dock.hidden) document.documentElement.style.setProperty('--dock-h', dock.offsetHeight + 'px');
     const cm = $('#cm-timers'); if (cm) cm.innerHTML = timerHtml();
   }
   function tick() {
@@ -1704,7 +1732,7 @@
         <button class="row" data-m="export"><span class="ico-box">${icon('share')}</span><span class="row-main row-title">Backup exportieren</span>${icon('chev', 'chev')}</button>
         <button class="row" data-m="restore"><span class="ico-box">${icon('download')}</span><span class="row-main row-title">Backup importieren</span>${icon('chev', 'chev')}</button>
       </div>
-      <p class="group-foot">Das Backup enthält deine eigenen Rezepte und Änderungen an Sammlungsrezepten mit Fotos, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste. Schick die Datei z. B. per AirDrop vom iPhone aufs iPad und importiere sie dort.</p>
+      <p class="group-foot">Das Backup enthält deine eigenen Rezepte und Änderungen am Familienrezeptbuch mit Fotos, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste. Schick die Datei z. B. per AirDrop vom iPhone aufs iPad und importiere sie dort.</p>
       <div class="group-head">Zurücksetzen</div>
       <div class="group">
         <button class="row tint" data-m="clearpantry">Vorrat leeren</button>
@@ -1715,7 +1743,7 @@
         <button class="row" data-m="changes"><span class="row-main row-title">Was ist neu</span><span class="row-trail">${esc(APP_VERSION)}</span>${icon('chev', 'chev')}</button>
         <button class="row tint" data-m="update">Nach Updates suchen</button>
       </div>
-      <p class="group-foot">${COLL.length} Rezepte in der Sammlung · ${own.length} eigene · ${fav.size} Favoriten<br>${Sync.state().code ? 'Deine Daten werden über Firebase zwischen deinen Geräten abgeglichen.' : 'Alle Daten bleiben auf diesem Gerät.'}</p>
+      <p class="group-foot">${COLL.length} Rezepte im Familienrezeptbuch · ${own.length} eigene · ${fav.size} Favoriten<br>${Sync.state().code ? 'Deine Daten werden über Firebase zwischen deinen Geräten abgeglichen.' : 'Alle Daten bleiben auf diesem Gerät.'}</p>
       <p class="version">Version ${esc(APP_VERSION)} · ${esc(APP_DATE)}</p>`;
   }
   $('#more').addEventListener('click', (e) => {
@@ -1737,7 +1765,7 @@
     }
     if (a === 'restore') $('#file-backup').click();
     if (a === 'clearpantry') actionSheet('Alle Zutaten aus dem Vorrat entfernen?', [{ label: 'Vorrat leeren', danger: true, fn: () => { pantry.clear(); soon.clear(); save(); toast('Vorrat geleert'); } }]);
-    if (a === 'wipe') actionSheet('Eigene Rezepte, Änderungen an Sammlungsrezepten, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht.' + (Sync.state().code ? ' Achtung: Auch auf den verbundenen Geräten wird alles gelöscht.' : '') + ' Tipp: Vorher ein Backup exportieren.', [{
+    if (a === 'wipe') actionSheet('Eigene Rezepte, Änderungen am Familienrezeptbuch, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht.' + (Sync.state().code ? ' Achtung: Auch auf den verbundenen Geräten wird alles gelöscht.' : '') + ' Tipp: Vorher ein Backup exportieren.', [{
       label: 'Alles löschen', danger: true, fn: async () => {
         for (const r of own) if (r.photo) await photoDel(r.id);
         for (const [id, e] of Object.entries(edits)) if (e.photo) await photoDel(id);
@@ -1811,7 +1839,7 @@
   let swReg = null, pendingVersion = null;
   const busy = () => stack.length > 0 || cook || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   // Erst alle App-Dateien frisch vom Server holen (überschreibt den Browser-Cache), dann neu laden.
-  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/recipes-1.js', 'js/recipes-2.js', 'js/recipes-3.js', 'js/images.js', 'js/ai.js', 'js/sync-config.js', 'js/sync.js', 'js/vendor/qrcode.js', 'js/app.js'];
+  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/images.js', 'js/ai.js', 'js/sync-config.js', 'js/sync.js', 'js/vendor/qrcode.js', 'js/app.js'];
   let applying = false;
   async function applyUpdate() {
     if (applying) return; applying = true;
@@ -1898,6 +1926,7 @@
   };
   // Änderungen vom anderen Gerät sind da: speichern und neu zeichnen (offene Formulare bleiben unberührt).
   function syncApplied(touched) {
+    dropOldCollection();
     if (touched.has('edits')) rebuildColl();
     save();
     updateBadge();
@@ -2086,6 +2115,7 @@
 
   load();
   migrateV1();
+  if (dropOldCollection()) save();
   rebuildColl();
   updateBadge();
   renderTimers(); tick();
