@@ -12,8 +12,11 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - **Versionsnummer:** Jede veröffentlichte Änderung bekommt eine neue Versionsnummer, und **die Version wird im Chat
   genannt**, z. B. „Version 3.12 ist online“. Das ist eine feste Bitte des Nutzers. Siehe „Versionen“.
 - Der Nutzer will **alles kostenlos**: keine Bezahldienste und keine kostenpflichtigen Stufen.
-- Er achtet sehr auf **saubere Abstände und Knöpfe**. Vor jeder Veröffentlichung von Oberflächen-Änderungen den
-  Layout-Prüfer laufen lassen (siehe „Testen“).
+- Er achtet sehr auf **saubere Abstände und Knöpfe**.
+- **Nicht nach jedem Auftrag alle Tests laufen lassen.** Das dauert dem Nutzer viel zu lange. Siehe „Testen“: nur gezielt prüfen,
+  was geändert wurde. Bei **großen Updates** den Nutzer **fragen**, ob die vollständige Prüfung laufen soll. Er entscheidet.
+- **Rezepte von Fotos/Dokumenten:** Alles Weggelassene, Unsichere oder Vereinheitlichte wird in **`REZEPTE-PRUEFEN.md`**
+  eingetragen. Wenn der Nutzer sagt, dass er mit dem Schicken fertig ist, gehen wir die Liste gemeinsam durch.
 - Bei größeren neuen Funktionen nutzt er gern `/grill-me`. Dann Fragen mit kurzen Antwortoptionen A/B/C stellen.
 - Er testet auf **iPhone und iPad** und nutzt die App vom Home-Bildschirm, oft im **Dunkelmodus**.
 - Er hat einen eigenen **Gemini-API-Schlüssel** (aistudio.google.com/apikey). Den Schlüssel **nie** im Chat
@@ -124,8 +127,13 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
   keine Schrift. `img/r/<slug>.webp`, 560 px. Danach `python3 tools/build-images.py` ausführen.
 
 ## Testen
+- **Grundsatz (Wunsch des Nutzers):** Nicht nach jedem Auftrag alles durchtesten.
+  - **Normal:** nur das prüfen, was geändert wurde. Also Syntax (`node --check`), bei Rezepten der Zutaten-Check mit `Core.resolve` und `Core.dietOf`, bei Oberflächen ein kurzer Blick auf die betroffene Ansicht.
+  - **Große Updates** (neue Funktionen, Umbauten an Datenmodell oder Sync): vorher kurz fragen, ob die vollständige Prüfung laufen soll (Layout-Prüfer auf allen Geräten, Funktionstests, Sync mit Emulator). Ohne Zustimmung nicht.
+  - Dem Nutzer immer ehrlich sagen, was geprüft wurde und was nicht.
 - Chromium und Playwright sind in Cloud-Sitzungen vorinstalliert. Die App lokal ausliefern mit `python3 -m http.server 8765` im Repo-Ordner.
-- **Layout-Prüfer:** `node tools/layout-audit.js /tmp/audit`. Ziel ist „Zustände mit Befund: 0“. Wer neue Fenster oder Ansichten baut, nimmt sie dort auf.
+- **Layout-Prüfer** (Teil der vollständigen Prüfung): `node tools/layout-audit.js /tmp/audit`, einzelne Geräte mit z. B. `… /tmp/audit phone`.
+  Ziel ist „Zustände mit Befund: 0“. Wer neue Fenster oder Ansichten baut, nimmt sie dort auf.
   Für die Sync-Fenster das Firebase-SDK nach `tools/.sdk/` legen (steht in .gitignore) und den Emulator starten (siehe Kopf der Datei).
 - Funktionen in beiden Größen testen (iPhone 15 und iPad), in Hell und Dunkel, und die Browser-Konsole auf Fehler prüfen.
 - Dem Nutzer ehrlich sagen, was getestet wurde. Getestet wird im Browser, nicht auf echten Geräten.
@@ -154,4 +162,5 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 3.11: Die 150 mitgelieferten Rezepte entfernt, nur das Familienrezeptbuch bleibt. Bearbeitete Sammlungsrezepte wurden zu eigenen. Die Timer-Anzeige verdeckt keine Knöpfe mehr.
 - Außerhalb der App: QR-Zettel zum Ausdrucken ohne Spoiler (ohne App-Namen oder Adresse), schwarz-weiß, A4 mit Schnittlinie.
 - 27.12.2026: CLAUDE.md als gemeinsames Gedächtnis angelegt, `tools/layout-audit.js` ins Repository aufgenommen.
+- 27.12.2026: `REZEPTE-PRUEFEN.md` angelegt (Prüfliste für Rezept-Importe). Neue Test-Regel: nur gezielt prüfen, große Prüfung nur nach Rückfrage.
 - 3.12: Eigene Kategorien (mehrere pro Rezept, Kacheln mit Vorschau, Verwalten, Mehrfach-Zuordnung). „Eigene Rezepte“ und „Familienrezeptbuch“ sind als Kategorien entfallen, alle Rezepte sind gleich. 18 Rezepte von Fotos übernommen (`recipes-fotos-1.js`), Katalog um Kalbfleisch, Sardinen, Wermut, Marsala, Zitronengras u. a. ergänzt.
