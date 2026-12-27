@@ -39,7 +39,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Der Cache-Name des Service Workers hängt an der Version. Ohne neue Version bekommen Geräte das Update nicht.
 - Auto-Update: Die App prüft beim Start, bei Rückkehr in den Vordergrund und alle 30 Minuten, ob es eine neue Version gibt.
   Ist ein Fenster offen (`busy()`), wartet sie und zeigt einen Hinweis.
-- **Aktuelle Version: 3.18** (siehe Chronik).
+- **Aktuelle Version: 3.19** (siehe Chronik).
 
 ## Technik in Kürze
 - Reine **PWA** ohne Build-Schritt: HTML/CSS/JavaScript, keine Frameworks. Keine native App, weil der Nutzer keinen Mac hat.
@@ -64,7 +64,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
     enthalten, ebenso `APP_FILES` in `app.js`. Die Firebase-Bibliothek von gstatic wird in einem eigenen Cache gehalten.
   - `firestore.rules`: Schutzregeln (Kopie dessen, was in der Firebase-Konsole eingetragen ist).
   - `tools/layout-audit.js`: der Layout-Prüfer.
-- Zustand: `localStorage 'wkich.v2'`. Felder: `pantry, own, cats, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits` (`edits` ist veraltet und leer).
+- Zustand: `localStorage 'wkich.v2'`. Felder: `pantry, own, cats, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits, aliases, myIngs` (`edits` ist veraltet und leer).
   Fotos liegen in IndexedDB `wkich` / Store `photos`, Schlüssel ist die Rezept-ID.
 - Weitere Schlüssel: `wkich.gemini` (Schlüssel, nur auf dem Gerät), `wkich.gemini.models`, `wkich.sync` (Sync-Code und Abgleich-Stand),
   `wkich.ver`, `wkich.seeded`. Nur für Tests: `wkich.sync.cfg`, `wkich.sync.emu`.
@@ -86,6 +86,12 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
   - `u…` sind selbst angelegte Rezepte.
   - `u-c-<slug>` sind frühere Sammlungsrezepte, die der Nutzer bearbeitet hatte und die beim Entfernen der Sammlung zu eigenen wurden.
   - `c-…` gibt es nicht mehr. `dropOldCollection()` räumt alte Verweise darauf auf.
+- **Zutaten zuordnen** (seit 3.19): Nicht erkannte Zutaten ordnet der Nutzer zu, entweder einer vorhandenen Zutat (`aliases`: kleingeschriebener
+  Name → Zielname) oder als eigene Zutat mit Vorrat-Kategorie (`myIngs`: Name → `{cat}`). `Core.setUser(aliases, myIngs)` muss nach jeder Änderung
+  laufen (leert den Erkennungs-Zwischenspeicher). Greift nur, wenn der Katalog die Zutat nicht kennt. Eigene Zutaten stehen im Vorrat in ihrer Kategorie.
+  Zugänge: graue Chips im Editor, Zeilen „zuordnen“ auf der Rezeptseite, Einstellungen → „Zutaten zuordnen“ (Liste aller nicht erkannten Zutaten
+  aus allen Rezepten plus vorhandene Zuordnungen). Das Zuordnen-Fenster ist ein zweites Blatt (`#sheet2`, `openSheet2`) über dem Editor.
+  Beides wird synchronisiert und steckt im Backup.
 - Bilder: eigenes Foto (`r.photo`, IndexedDB), sonst Zeichnung (`r.sketch` = Dateiname in `img/r/`), sonst Anfangsbuchstabe.
 - Grundzutaten (Salz, Pfeffer, Öl, Wasser) gelten immer als vorhanden. Fehlende Gewürze zählen nicht als „fehlt“,
   werden aber angezeigt. Vorschläge zeigen Rezepte mit höchstens 2 fehlenden Zutaten, die einfachsten zuerst.
@@ -115,7 +121,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Daten: `sync/{CODE}/data/{bereich}` mit dem Feld `e: {id: {v: JSON-Text|null, t: ms}}`. Jeder Eintrag wird einzeln abgeglichen,
   die letzte Änderung gewinnt, Löschungen bleiben als `v: null` stehen. Fotos liegen verkleinert unter `sync/{CODE}/photos/{rezeptId}`
   (`d`: Daten-URL, max. ca. 900 KB). Für Cloud Storage bräuchte man die Bezahlstufe.
-- Bereiche (`SYNC_AREAS` in app.js): pantry, soon, fav, shop, plan, own, cats, shopFreq, hist, edits (veraltet), settings(planServ).
+- Bereiche (`SYNC_AREAS` in app.js): pantry, soon, fav, shop, plan, own, cats, shopFreq, hist, edits (veraltet), aliases, myIngs, settings(planServ).
 - Startrezepte und Sync: Mit Verbindung werden sie erst nach dem ersten Server-Abgleich übernommen (`Sync.whenSynced`).
   Was schon einmal gelöscht wurde, wird übersprungen (`Sync.isGone`). Gesendet wird mit Zeitstempel 1 (`Sync.seeded`), damit jede echte Änderung gewinnt.
   Unveränderte Startrezepte zählen beim Beitreten nicht als eigene Daten, ein frisches Gerät wird also nicht nach Ersetzen/Zusammenführen gefragt.
@@ -184,3 +190,4 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 3.16: Rezept per Link übernehmen (Gemini ruft die Seite über URL-Kontext ab). Foto- und Link-Import teilen sich den Ablauf `run()` in ai.js.
 - 3.17: Zeitschätzungen („das dauert meist …“) aus den Hinweisen beim KI-Import entfernt (Wunsch des Nutzers: keine Dauer anzeigen).
 - 3.18: Zeitlimit pro KI-Anfrage (vorher konnte der Link-Import minutenlang hängen), Hinweis bei langer Wartezeit.
+- 3.19: Nicht erkannte Zutaten zuordnen (Editor, Rezeptseite, Einstellungen), eigene Zutaten mit Kategorie im Vorrat. Neue Zustandsfelder `aliases`, `myIngs` (synchronisiert). Vollständige Prüfung nicht gelaufen.

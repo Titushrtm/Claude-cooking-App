@@ -749,3 +749,15 @@ body.has-timers .page-body { padding-bottom: calc(52px + var(--dock-h, 56px) + v
 .ai-url:focus { outline: 2px solid var(--tint); outline-offset: 0; }
 .ai-url:disabled { opacity: .6; }
 .d-desc { overflow-wrap: anywhere; }
+
+/* Zutaten zuordnen (3.19) */
+#sheet2 { z-index: 73; }
+.sheet2 { height: calc(100% - 52px - var(--safe-t)); }
+@media (min-width: 700px) { .sheet2 { height: min(760px, 86vh); } }
+.recog button.unk { border: 0; font: inherit; padding: 6px 10px; margin: -4px 0; border-radius: 8px; background: var(--fill); color: var(--label-2); box-shadow: inset 0 0 0 1px var(--fill-2); cursor: pointer; }
+.recog span.unk.hint { background: none; padding-left: 2px; }
+.recog { align-items: center; row-gap: 10px; }
+.ing.unknown .mark { border-style: dashed; border-color: var(--label-3); }
+.ing.unknown .mark svg { opacity: 1; color: var(--label-2); width: 13px; height: 13px; stroke-width: 2; }
+.ing .tag.map { color: var(--tint); font-weight: 500; }
+.chip-hint { color: var(--label-2); font-size: 15px; padding: 6px 2px; }

@@ -43,7 +43,7 @@
   // Speicher: Zustand in localStorage, Fotos in IndexedDB
   // =====================================================================
   const KEY = 'wkich.v2';
-  let pantry, own, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits, cats;
+  let pantry, own, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits, cats, aliases, myIngs;
   function load() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
@@ -61,12 +61,15 @@
     timers = Array.isArray(d.timers) ? d.timers : [];    // {id, label, end, total, fired}
     edits = d.edits && typeof d.edits === 'object' ? d.edits : {}; // alt (bis 3.11): Änderungen an eingebauten Rezepten
     cats = Array.isArray(d.cats) ? d.cats.filter((c) => c && c.id && c.name) : []; // eigene Kategorien {id, name}, in Reihenfolge
+    aliases = d.aliases && typeof d.aliases === 'object' ? d.aliases : {}; // nicht erkannte Zutat (klein) -> Zielzutat
+    myIngs = d.myIngs && typeof d.myIngs === 'object' ? d.myIngs : {};    // eigene Zutat -> {cat}
+    Core.setUser(aliases, myIngs);
   }
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
         v: 2, pantry: [...pantry], own, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist,
-        folded: { p: [...folded.p], r: [...folded.r] }, timers, edits, cats
+        folded: { p: [...folded.p], r: [...folded.r] }, timers, edits, cats, aliases, myIngs
       }));
     } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); }
     if (window.Sync) Sync.changed();
@@ -402,10 +405,10 @@
     const el = $('#pantry');
     const q = norm(pantryQuery);
     if (q) {
-      const hits = Core.ITEMS.filter((i) => norm(i.name).includes(q)).map((i) => i.name);
+      const hits = [...Core.ITEMS.map((i) => i.name), ...Object.keys(myIngs)].filter((n) => norm(n).includes(q));
       const r = Core.resolve(pantryQuery);
       if (r.known && !r.basic && !hits.includes(r.key)) hits.unshift(r.key);
-      const custom = [...pantry].filter((k) => !CATALOG_NAMES.has(k) && norm(k).includes(q));
+      const custom = [...pantry].filter((k) => !CATALOG_NAMES.has(k) && !myIngs[k] && norm(k).includes(q));
       const exact = r.known || hits.concat(custom).some((h) => norm(h) === q);
       const label = pantryQuery.trim().charAt(0).toUpperCase() + pantryQuery.trim().slice(1);
       el.innerHTML = `<div class="group-head">Suchergebnisse</div>
@@ -415,7 +418,7 @@
       return;
     }
     if (markMode && !pantry.size) markMode = false;
-    const custom = [...pantry].filter((k) => !CATALOG_NAMES.has(k));
+    const custom = [...pantry].filter((k) => !CATALOG_NAMES.has(k) && !myIngs[k]);
     const cats = Object.keys(CATALOG);
     const inPantry = [...pantry].sort((a, b) => soon.has(b) - soon.has(a));
     let html = `<div class="group-head"><span>Im Vorrat · ${pantry.size}</span>${pantry.size ? `<span class="head-btns"><button data-markmode>${markMode ? 'Fertig' : 'Muss weg?'}</button>${markMode ? '' : '<button data-clear>Leeren</button>'}</span>` : ''}</div>`;
@@ -427,7 +430,7 @@
       : `<p class="group-foot">${soon.size ? `${soon.size} ${soon.size === 1 ? 'Zutat muss' : 'Zutaten müssen'} bald weg. ` : ''}Salz, Pfeffer, Öl und Wasser zählen immer als vorhanden.</p>`;
     html += `<div class="group-head sub"><span>Kategorien</span>${foldAll('p', cats)}</div>`;
     for (const c of cats) {
-      const names = Core.ITEMS.filter((i) => i.cat === c).map((i) => i.name);
+      const names = [...Core.ITEMS.filter((i) => i.cat === c).map((i) => i.name), ...Object.keys(myIngs).filter((k) => myIngs[k].cat === c).sort((a, b) => a.localeCompare(b, 'de'))];
       const n = names.filter((x) => pantry.has(x)).length;
       html += foldHead('p', c, n) + (folded.p.has(c) ? '' : `<div class="chip-box">${names.map((x) => pantryChip(x)).join('')}</div>`);
     }
@@ -1016,12 +1019,16 @@
         </div>
         <div class="group">${m.items.map((i) => i.head ? `
           <div class="row ing-head">${esc(i.line.replace(/:\s*$/, ''))}</div>` : `
-          <button class="row ing ${i.basic ? 'basic' : i.have ? 'have' : ''}" data-ing="${esc(i.key)}" ${i.basic ? 'disabled' : ''}>
+          ${Core.resolve(i.line).known ? `<button class="row ing ${i.basic ? 'basic' : i.have ? 'have' : ''}" data-ing="${esc(i.key)}" ${i.basic ? 'disabled' : ''}>
             <span class="mark">${icon('check')}</span>
             <span class="row-main"><span class="row-title">${esc(Core.scaleLine(i.line, factor))}</span></span>
             <span class="tag">${tag(i)}</span>
-          </button>`).join('')}</div>
-        <p class="group-foot">${detail.serv ? `Mengen für ${detail.serv} ${detail.serv === 1 ? 'Portion' : 'Portionen'}. ` : ''}Tippe auf eine Zutat, um sie im Vorrat an- oder abzuhaken.</p>
+          </button>` : `<button class="row ing unknown" data-dmap="${esc(i.key)}">
+            <span class="mark">${icon('link')}</span>
+            <span class="row-main"><span class="row-title">${esc(Core.scaleLine(i.line, factor))}</span></span>
+            <span class="tag map">zuordnen</span>
+          </button>`}`).join('')}</div>
+        <p class="group-foot">${detail.serv ? `Mengen für ${detail.serv} ${detail.serv === 1 ? 'Portion' : 'Portionen'}. ` : ''}Tippe auf eine Zutat, um sie im Vorrat an- oder abzuhaken.${(() => { const n = m.items.filter((i) => !i.head && !Core.resolve(i.line).known).length; return n ? ` ${n === 1 ? 'Eine Zutat wird' : `${n} Zutaten werden`} für die Suche noch nicht erkannt – zum Zuordnen antippen.` : ''; })()}</p>
         ${m.missing.length || spicesMissing.length ? `<div class="d-actions"><button class="btn plain full" data-shop>${icon('cart')}Fehlende auf die Einkaufsliste</button></div>` : ''}
         <div class="group-head">Zubereitung</div>
         ${r.steps.length ? `<ol class="steps">${r.steps.map(stepHtml).join('')}</ol>` : '<p class="group-foot">Keine Zubereitung eingetragen.</p>'}
@@ -1045,6 +1052,7 @@
       toast(fav.has(r.id) ? 'Zu Favoriten hinzugefügt' : 'Aus Favoriten entfernt'); return;
     }
     if (t.dataset.serv) { detail.serv = Math.max(1, Math.min(24, detail.serv + +t.dataset.serv)); renderDetail(); return; }
+    if (t.dataset.dmap !== undefined) { openMapper(t.dataset.dmap); return; }
     if (t.dataset.ing !== undefined) {
       const res = Core.resolve(r.ings.find((l) => Core.resolve(l).key === t.dataset.ing) || t.dataset.ing);
       if (res.basic) return;
@@ -1175,6 +1183,160 @@
     actionSheet('Änderungen verwerfen?', [{ label: 'Verwerfen', danger: true, fn: () => { sheetDirty = false; closeTop(); } }]);
   }
 
+  // ----- Zweites Blatt (liegt über einem offenen Formular, z. B. dem Editor) -----
+  function openSheet2(html, onClose) {
+    $('#sheet2-panel').innerHTML = html;
+    $('#sheet2').hidden = false;
+    pushOverlay(() => { $('#sheet2').hidden = true; $('#sheet2-panel').innerHTML = ''; if (onClose) onClose(); });
+  }
+  $('#sheet2').addEventListener('click', (e) => { if (e.target.matches('[data-dismiss]')) closeTop(); });
+
+  // ----- Nicht erkannte Zutaten zuordnen -----
+  // Ziel: vorhandene Zutat aus dem Katalog (bzw. eigene Zutat) oder eine neue eigene Zutat mit Kategorie.
+  const PANTRY_CATS = Object.keys(CATALOG);
+  const ingTargets = () => [...Core.ITEMS.map((i) => i.name), ...Core.BASICS, ...Object.keys(myIngs)];
+  // Welcher Name steht hinter einer Zutatenzeile, bevor eine Zuordnung greift?
+  const unknownOf = (line) => { const r = Core.resolve(line); return !r.known ? r.key : (r.alias || r.mine) ? Core.rawKey(line) : null; };
+  function mapGuess(raw) {
+    const k = norm(raw);
+    const parts = k.split(/[\s-]+/).filter((t) => t.length >= 4);
+    return ingTargets().filter((n) => { const m = norm(n); return (m.length >= 3 && k.includes(m)) || parts.some((t) => m.includes(t)); }).slice(0, 8);
+  }
+  let mapCtx = null;
+  function openMapper(raw, after) {
+    const low = Core.lowKey(raw);
+    const cur = aliases[low] || null;
+    const mineSame = Object.keys(myIngs).find((n) => Core.lowKey(n) === low) || null;
+    mapCtx = { raw, low, after, cat: mineSame ? myIngs[mineSame].cat : '' };
+    const state = cur ? `zählt für die Suche als <b>${esc(cur)}</b>.` : mineSame ? `ist eine eigene Zutat unter <b>${esc(myIngs[mineSame].cat)}</b>.` : 'wird für die Suche noch nicht erkannt.';
+    openSheet2(`
+      <div class="sheet-bar">
+        <button class="l" data-mp="cancel">Abbrechen</button>
+        <h2>Zutat zuordnen</h2>
+        <span></span>
+      </div>
+      <div class="sheet-body">
+        <div class="notice">„<b>${esc(raw)}</b>“ ${state}</div>
+        ${cur || mineSame ? `<div class="d-actions"><button class="btn plain full" data-mp="unmap">Zuordnung aufheben</button></div>` : ''}
+        <div class="group-head">Gehört zu einer vorhandenen Zutat</div>
+        <input class="ai-url" id="mp-q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Zutat suchen, z. B. Hähnchen">
+        <div class="chip-box" id="mp-hits"></div>
+        <div class="group-head">Oder als neue Zutat anlegen</div>
+        <div class="group"><div class="field"><input class="left" id="mp-name" value="${esc(mineSame || raw)}" autocomplete="off" aria-label="Name der Zutat"></div></div>
+        <div class="group-head sub">Kategorie im Vorrat</div>
+        <div class="chip-box" id="mp-cats"></div>
+        <div class="d-actions"><button class="btn full" data-mp="create">${icon('plus')}Als neue Zutat anlegen</button></div>
+        <p class="group-foot">Die App merkt sich das für alle Rezepte, auch für künftige, und gleicht es zwischen deinen Geräten ab.</p>
+      </div>`, () => { mapCtx = null; });
+    renderMapHits(); renderMapCats();
+  }
+  function renderMapHits() {
+    const box = $('#mp-hits'); if (!box || !mapCtx) return;
+    const q = norm($('#mp-q').value);
+    let hits;
+    if (q) {
+      hits = ingTargets().filter((n) => norm(n).includes(q));
+      const r = Core.resolve($('#mp-q').value);
+      if (r.known && !hits.includes(r.key)) hits.unshift(r.key);
+      hits = hits.slice(0, 24);
+    } else hits = mapGuess(mapCtx.raw);
+    box.innerHTML = hits.length
+      ? hits.map((n) => `<button class="chip" data-mpto="${esc(n)}">${esc(n)}</button>`).join('')
+      : `<span class="chip-hint">${q ? 'Keine passende Zutat. Leg sie unten als neue Zutat an.' : 'Tippe oben einen Namen ein, z. B. „Hähnchen“.'}</span>`;
+  }
+  function renderMapCats() {
+    const box = $('#mp-cats'); if (!box || !mapCtx) return;
+    box.innerHTML = PANTRY_CATS.map((c) => `<button class="chip ${mapCtx.cat === c ? 'on' : ''}" data-mpcat="${esc(c)}">${esc(c)}</button>`).join('');
+  }
+  function mappingChanged(msg) {
+    Core.setUser(aliases, myIngs);
+    save();
+    const after = mapCtx && mapCtx.after;
+    closeTop(() => { if (msg) toast(msg); if (after) after(); renderView(); if (detail) renderDetail(); renderCatPage(); });
+  }
+  $('#sheet2').addEventListener('input', (e) => { if (e.target.id === 'mp-q') renderMapHits(); });
+  $('#sheet2').addEventListener('click', (e) => {
+    if (!mapCtx) return;
+    const b = e.target.closest('[data-mp],[data-mpto],[data-mpcat]'); if (!b) return;
+    const { raw, low } = mapCtx;
+    if (b.dataset.mpcat) { mapCtx.cat = b.dataset.mpcat; return renderMapCats(); }
+    if (b.dataset.mpto) {
+      const to = b.dataset.mpto;
+      if (Core.lowKey(to) === low) { toast('Das ist dieselbe Zutat'); return; }
+      aliases[low] = to;
+      return mappingChanged(`„${raw}“ zählt jetzt als ${to}`);
+    }
+    const a = b.dataset.mp;
+    if (a === 'cancel') return closeTop();
+    if (a === 'unmap') {
+      delete aliases[low];
+      const mine = Object.keys(myIngs).find((n) => Core.lowKey(n) === low);
+      if (mine) {
+        delete myIngs[mine];
+        for (const [k, v] of Object.entries(aliases)) if (v === mine) delete aliases[k];
+        pantry.delete(mine); soon.delete(mine);
+      }
+      return mappingChanged(`Zuordnung für „${raw}“ aufgehoben`);
+    }
+    if (a === 'create') {
+      const name = cap($('#mp-name').value.trim().replace(/\s+/g, ' '));
+      if (!name) { toast('Bitte einen Namen eingeben'); $('#mp-name').focus(); return; }
+      const known = ingTargets().find((n) => Core.lowKey(n) === Core.lowKey(name));
+      if (known && !myIngs[known]) {
+        if (Core.lowKey(known) === low) { toast('Diese Zutat gibt es schon'); return; }
+        aliases[low] = known;
+        return mappingChanged(`„${raw}“ zählt jetzt als ${known}`);
+      }
+      if (!mapCtx.cat) { toast('Bitte eine Kategorie wählen'); return; }
+      myIngs[known || name] = { cat: mapCtx.cat };
+      if (Core.lowKey(name) !== low) aliases[low] = known || name; else delete aliases[low];
+      return mappingChanged(`„${known || name}“ steht jetzt im Vorrat unter ${mapCtx.cat}`);
+    }
+  });
+
+  // Übersicht: alle nicht erkannten Zutaten aus allen Rezepten und die eigenen Zuordnungen.
+  function unknownIngs() {
+    const m = new Map();
+    for (const r of all()) for (const l of r.ings) {
+      if (Core.isHead(l)) continue;
+      const res = Core.resolve(l);
+      if (res.known) continue;
+      const e = m.get(Core.lowKey(res.key)) || { name: res.key, ids: new Set() };
+      e.ids.add(r.id); m.set(Core.lowKey(res.key), e);
+    }
+    return [...m.values()].sort((a, b) => b.ids.size - a.ids.size || a.name.localeCompare(b.name, 'de'));
+  }
+  function openIngManager(refresh) {
+    const list = unknownIngs();
+    const maps = Object.entries(aliases).sort((a, b) => a[0].localeCompare(b[0], 'de'));
+    const mine = Object.entries(myIngs).sort((a, b) => a[0].localeCompare(b[0], 'de'));
+    const rowsU = list.map((u) => `<button class="row" data-im-map="${esc(u.name)}"><span class="row-main"><span class="row-title">${esc(u.name)}</span><span class="row-sub">${u.ids.size === 1 ? 'in 1 Rezept' : `in ${u.ids.size} Rezepten`}</span></span><span class="row-trail">Zuordnen</span>${icon('chev', 'chev')}</button>`).join('');
+    const rowsM = maps.map(([k, v]) => `<button class="row" data-im-map="${esc(cap(k))}"><span class="row-main row-title">${esc(cap(k))}</span><span class="row-trail">${esc(v)}</span>${icon('chev', 'chev')}</button>`).join('');
+    const rowsI = mine.map(([k, v]) => `<button class="row" data-im-map="${esc(k)}"><span class="row-main row-title">${esc(k)}</span><span class="row-trail">${esc(v.cat)}</span>${icon('chev', 'chev')}</button>`).join('');
+    const html = `
+      <div class="sheet-bar">
+        <button class="l" data-chg="close">Fertig</button>
+        <h2>Zutaten zuordnen</h2>
+        <span></span>
+      </div>
+      <div class="sheet-body" id="ingman">
+        <div class="group-head">Nicht erkannt · ${list.length}</div>
+        ${list.length ? `<div class="group">${rowsU}</div>
+        <p class="group-foot">Diese Zutaten zählen in den Vorschlägen immer als „fehlt“. Ordne sie einer vorhandenen Zutat zu oder leg sie als neue Zutat an.</p>`
+          : `<div class="group"><div class="row"><span class="row-main row-sub">Alle Zutaten in deinen Rezepten werden erkannt.</span></div></div>`}
+        ${maps.length ? `<div class="group-head">Deine Zuordnungen</div><div class="group">${rowsM}</div>` : ''}
+        ${mine.length ? `<div class="group-head">Eigene Zutaten</div><div class="group">${rowsI}</div><p class="group-foot">Eigene Zutaten stehen im Vorrat in ihrer Kategorie.</p>` : ''}
+      </div>`;
+    if (refresh) { if ($('#ingman')) { const y = $('#ingman').scrollTop; $('#sheet-panel').innerHTML = html; $('#ingman').scrollTop = y; } }
+    else openSheet(html);
+  }
+  $('#sheet-panel').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-im-map]');
+    if (b) { openMapper(b.dataset.imMap, () => openIngManager(true)); return; }
+    const u = e.target.closest('[data-recog]');
+    if (u) openMapper(u.dataset.recog, renderRecog);
+  });
+
   // ----- Editor -----
   let edit = null; // {base, photoBlob, photoRemoved}
   function openEditor(base = null, notice = '') {
@@ -1214,7 +1376,7 @@
   function renderRecog() {
     const lines = $('#ed-ings').value.split('\n').map((l) => l.trim()).filter(Boolean);
     $('#ed-recog').innerHTML = lines.length
-      ? lines.filter((l) => !Core.isHead(l)).map((l) => { const r = Core.resolve(l); return `<span class="${r.known ? '' : 'unk'}">${esc(r.key)}</span>`; }).join('') + '<span class="unk" style="background:none">Grün = für die Suche erkannt</span>'
+      ? lines.filter((l) => !Core.isHead(l)).map((l) => { const r = Core.resolve(l); return r.known ? `<span>${esc(r.key)}</span>` : `<button type="button" class="unk" data-recog="${esc(r.key)}">${esc(r.key)}</button>`; }).join('') + `<span class="unk hint">Grün = für die Suche erkannt.${lines.some((l) => !Core.isHead(l) && !Core.resolve(l).known) ? ' Graue antippen zum Zuordnen.' : ''}</span>`
       : '';
   }
   async function renderEdPhoto() {
@@ -2073,6 +2235,7 @@
       <div class="group">
         <button class="row" data-m="import"><span class="ico-box">${icon('paste')}</span><span class="row-main row-title">Rezept aus Foto oder Text einfügen</span>${icon('chev', 'chev')}</button>
         <button class="row" data-m="new"><span class="ico-box">${icon('edit')}</span><span class="row-main row-title">Neues Rezept von Hand</span>${icon('chev', 'chev')}</button>
+        <button class="row" data-m="ingmap"><span class="ico-box">${icon('link')}</span><span class="row-main row-title">Zutaten zuordnen</span><span class="row-trail">${(() => { const n = unknownIngs().length; return n ? `${n} nicht erkannt` : 'Alle erkannt'; })()}</span>${icon('chev', 'chev')}</button>
       </div>
       <div class="group-head">KI-Erkennung</div>
       <div class="group">
@@ -2122,11 +2285,12 @@
     }
     if (a === 'restore') $('#file-backup').click();
     if (a === 'clearpantry') actionSheet('Alle Zutaten aus dem Vorrat entfernen?', [{ label: 'Vorrat leeren', danger: true, fn: () => { pantry.clear(); soon.clear(); save(); toast('Vorrat geleert'); } }]);
+    if (a === 'ingmap') return openIngManager();
     if (a === 'wipe') actionSheet('Alle Rezepte, Kategorien, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht.' + (Sync.state().code ? ' Achtung: Auch auf den verbundenen Geräten wird alles gelöscht.' : '') + ' Tipp: Vorher ein Backup exportieren.', [{
       label: 'Alles löschen', danger: true, fn: async () => {
         for (const r of own) if (r.photo) await photoDel(r.id);
         for (const [id, e] of Object.entries(edits)) if (e.photo) await photoDel(id);
-        edits = {}; cats = [];
+        edits = {}; cats = []; aliases = {}; myIngs = {}; Core.setUser(aliases, myIngs);
         pantry.clear(); own = []; fav.clear(); shop = []; shopFreq = {}; soon.clear(); plan = []; hist = {}; save(); renderView(); updateBadge(); toast('Alle Daten gelöscht');
       }
     }]);
@@ -2135,7 +2299,7 @@
   async function exportBackup() {
     const photos = {};
     for (const r of own) if (r.photo) { const b = await photoGet(r.id); if (b) photos[r.id] = await blobToDataUrl(b); }
-    const data = { app: 'was-koche-ich', v: 3, exported: new Date().toISOString(), pantry: [...pantry], own, cats, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist, photos };
+    const data = { app: 'was-koche-ich', v: 3, exported: new Date().toISOString(), pantry: [...pantry], own, cats, aliases, myIngs, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist, photos };
     const name = `kochen-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
     try {
@@ -2165,6 +2329,9 @@
           if (!ex) cats.push({ id: String(c.id), name: String(c.name) });
           else if (ex.id !== c.id) own = own.map((r) => ((r.cats || []).includes(c.id) ? { ...r, cats: [...new Set(r.cats.map((x) => (x === c.id ? ex.id : x)))] } : r));
         }
+        if (d.myIngs && typeof d.myIngs === 'object') for (const [k, v] of Object.entries(d.myIngs)) if (k && v && v.cat && !myIngs[k]) myIngs[k] = { cat: String(v.cat) };
+        if (d.aliases && typeof d.aliases === 'object') for (const [k, v] of Object.entries(d.aliases)) if (k && v && !aliases[k]) aliases[k] = String(v);
+        Core.setUser(aliases, myIngs);
         (d.fav || []).forEach((x) => fav.add(String(x)));
         (d.pantry || []).forEach((x) => pantry.add(String(x)));
         if (d.shopFreq && typeof d.shopFreq === 'object') for (const [k, n] of Object.entries(d.shopFreq)) shopFreq[k] = Math.max(shopFreq[k] || 0, +n || 0);
@@ -2271,6 +2438,8 @@
     shopFreq: mapArea(() => shopFreq),
     hist: mapArea(() => hist),
     edits: mapArea(() => edits),
+    aliases: mapArea(() => aliases),
+    myIngs: mapArea(() => myIngs),
     cats: {
       get: () => Object.fromEntries(cats.map((c, i) => [c.id, { name: c.name, o: i }])),
       apply: (ch) => {
@@ -2286,6 +2455,7 @@
   };
   // Änderungen vom anderen Gerät sind da: speichern und neu zeichnen (offene Formulare bleiben unberührt).
   function syncApplied() {
+    Core.setUser(aliases, myIngs);
     dropOldCollection();
     save();
     updateBadge();
@@ -2296,12 +2466,13 @@
   async function clearSyncedData() {
     for (const id of await photoIds()) await rawPhotoDel(id);
     pantry.clear(); own = []; fav.clear(); shop = []; shopFreq = {}; soon.clear(); plan = []; hist = {}; edits = {}; cats = [];
+    aliases = {}; myIngs = {}; Core.setUser(aliases, myIngs);
     save();
   }
   // Unveränderte Startrezepte zählen nicht als „eigene Daten“ (frisches Gerät soll ohne Rückfrage beitreten können).
   const SEED_SIG = new Map(SEEDS.flatMap(([, prefix, data]) => data.map(([title, , , , ings, steps]) => [prefix + slug(title), JSON.stringify([title, ings, steps])])));
   const untouchedSeed = (r) => SEED_SIG.get(r.id) === JSON.stringify([r.title, r.ings, r.steps]) && !(r.cats || []).length && !r.photo;
-  const hasLocalData = () => !!(pantry.size || own.some((r) => !untouchedSeed(r)) || cats.length || fav.size || shop.length || plan.length || soon.size || Object.keys(hist).length || Object.keys(edits).length);
+  const hasLocalData = () => !!(pantry.size || own.some((r) => !untouchedSeed(r)) || cats.length || fav.size || shop.length || plan.length || soon.size || Object.keys(hist).length || Object.keys(edits).length || Object.keys(aliases).length || Object.keys(myIngs).length);
 
   function syncTrail() {
     const s = Sync.state();

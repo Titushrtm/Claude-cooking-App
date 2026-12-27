@@ -118,11 +118,44 @@
     } else {
       const clean = p.name.replace(/\(.*?\)/g, '').split(',')[0].trim();
       res = { key: clean ? clean[0].toUpperCase() + clean.slice(1) : p.raw, basic: false, cat: null, known: false };
+      res = userResolve(res) || res;
     }
     res.optional = p.optional;
     res.spice = res.cat === SPICE_CAT;
     RESOLVE_CACHE.set(raw, res);
     return res;
+  }
+
+  // ---------- Eigene Zuordnungen des Nutzers ----------
+  // Nicht erkannte Zutaten kann der Nutzer einer vorhandenen Zutat zuordnen („Hähnchenschenkel“ → „Hähnchen“)
+  // oder als eigene Zutat mit Kategorie anlegen. Gilt nur für Zutaten, die der Katalog nicht kennt.
+  const ALIAS = new Map();    // kleingeschriebener Name -> Zielname
+  const MY_ITEMS = new Map(); // eigener Zutatenname -> Kategorie
+  const lowKey = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  function target(name) {
+    if (BY_NAME.has(name)) return { key: name, basic: false, cat: BY_NAME.get(name).cat, known: true };
+    if (BASICS.includes(name)) return { key: name, basic: true, cat: null, known: true };
+    if (MY_ITEMS.has(name)) return { key: name, basic: false, cat: MY_ITEMS.get(name), known: true, mine: true };
+    return null;
+  }
+  function userResolve(res) {
+    const k = lowKey(res.key);
+    if (ALIAS.has(k)) { const t = target(ALIAS.get(k)); if (t) return Object.assign(t, { alias: true }); }
+    for (const name of MY_ITEMS.keys()) if (lowKey(name) === k) return target(name);
+    return null;
+  }
+  // Vom App-Zustand gesetzt; leert den Zwischenspeicher, damit alle Rezepte neu ausgewertet werden.
+  function setUser(aliases, items) {
+    ALIAS.clear(); MY_ITEMS.clear();
+    for (const [k, v] of Object.entries(items || {})) if (k && v && v.cat) MY_ITEMS.set(k, v.cat);
+    for (const [k, v] of Object.entries(aliases || {})) if (k && v) ALIAS.set(lowKey(k), String(v));
+    RESOLVE_CACHE.clear();
+  }
+  // Wie hieße die Zutat ohne Zuordnung? (für die Anzeige „nicht erkannt“ und das Aufheben)
+  function rawKey(line) {
+    const p = parseLine(line);
+    const clean = p.name.replace(/\(.*?\)/g, '').split(',')[0].trim();
+    return clean ? clean[0].toUpperCase() + clean.slice(1) : p.raw;
   }
 
   // ---------- Rezept-Abgleich ----------
@@ -306,7 +339,7 @@
     return out;
   }
 
-  const Core = { ITEMS, BY_NAME, SPICE_CAT, isHead, parseLine, scaleLine, fmtNum, resolve, match, dietOf, parseRecipeText, sumAmounts, findDurations, fmtDur };
+  const Core = { ITEMS, BY_NAME, SPICE_CAT, setUser, rawKey, lowKey, myItems: MY_ITEMS, BASICS, isHead, parseLine, scaleLine, fmtNum, resolve, match, dietOf, parseRecipeText, sumAmounts, findDurations, fmtDur };
   root.Core = Core;
   if (typeof module !== 'undefined') module.exports = Core;
 })(typeof window !== 'undefined' ? window : globalThis);
