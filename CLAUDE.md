@@ -1,0 +1,141 @@
+# Projektgedächtnis: „Was koche ich?“ (Rezept-App)
+
+Diese Datei ist das gemeinsame Gedächtnis aller Chats zu dieser App. Jeder neue Chat liest sie automatisch.
+**Pflicht für jeden Chat:** Wenn sich etwas Wichtiges ändert, also eine neue Funktion, eine Entscheidung, ein Wunsch
+des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im selben Commit** hier eingetragen:
+- Betroffene Abschnitte aktualisieren.
+- Unten unter „Chronik“ eine Zeile ergänzen.
+- Knapp halten und Veraltetes löschen statt nur anhängen.
+
+## Der Nutzer und die Zusammenarbeit
+- **Immer auf Deutsch** antworten, einfach und ohne Fachchinesisch. Der Nutzer ist kein Entwickler.
+- **Versionsnummer:** Jede veröffentlichte Änderung bekommt eine neue Versionsnummer, und **die Version wird im Chat
+  genannt**, z. B. „Version 3.12 ist online“. Das ist eine feste Bitte des Nutzers. Siehe „Versionen“.
+- Der Nutzer will **alles kostenlos**: keine Bezahldienste und keine kostenpflichtigen Stufen.
+- Er achtet sehr auf **saubere Abstände und Knöpfe**. Vor jeder Veröffentlichung von Oberflächen-Änderungen den
+  Layout-Prüfer laufen lassen (siehe „Testen“).
+- Bei größeren neuen Funktionen nutzt er gern `/grill-me`. Dann Fragen mit kurzen Antwortoptionen A/B/C stellen.
+- Er testet auf **iPhone und iPad** und nutzt die App vom Home-Bildschirm, oft im **Dunkelmodus**.
+- Er hat einen eigenen **Gemini-API-Schlüssel** (aistudio.google.com/apikey). Den Schlüssel **nie** im Chat
+  erfragen und **nie** in Code, Repo oder Backup schreiben. Er liegt nur auf dem Gerät (`localStorage 'wkich.gemini'`).
+- Persönliche Daten des Nutzers (E-Mail usw.) nie in Code, Commits oder Anfragen an fremde Dienste.
+
+## Live, Repository, Veröffentlichen
+- Live-App (GitHub Pages): **https://titushrtm.github.io/Claude-cooking-App/**. Groß-/Kleinschreibung beachten!
+- Repository: `titushrtm/claude-cooking-app` (öffentlich).
+- **GitHub Pages veröffentlicht den Zweig `claude/practical-curie-ex2mlq`.** Das ist auch der Standard-Zweig. Ein `main` gibt es nicht.
+- Ein neuer Chat arbeitet meist auf einem eigenen Zweig. Zum Veröffentlichen einen **Pull Request nach
+  `claude/practical-curie-ex2mlq`** erstellen und den Nutzer bitten, ihn auf GitHub zu mergen. Direkt pushen nur, wenn der Nutzer das erlaubt.
+- Prüfen, ob die neue Version live ist (Pages braucht 1–3 Minuten):
+  `curl -s "https://titushrtm.github.io/Claude-cooking-App/js/version.js?t=$RANDOM" | grep APP_VERSION`
+
+## Versionen
+- Datei `js/version.js`: `APP_VERSION`, `APP_DATE` (TT.MM.JJJJ) und **oben** in `APP_CHANGES` einen neuen Eintrag
+  `['3.12', 'TT.MM.JJJJ', 'Kurzbeschreibung für den Nutzer']`. Die Liste erscheint in der App unter „Was ist neu“.
+- Zählweise: 3.9 → 3.10 → 3.11 → … Die App vergleicht nur auf Gleichheit, Sortierung spielt keine Rolle.
+- Der Cache-Name des Service Workers hängt an der Version. Ohne neue Version bekommen Geräte das Update nicht.
+- Auto-Update: Die App prüft beim Start, bei Rückkehr in den Vordergrund und alle 30 Minuten, ob es eine neue Version gibt.
+  Ist ein Fenster offen (`busy()`), wartet sie und zeigt einen Hinweis.
+- **Aktuelle Version: 3.11** (siehe Chronik).
+
+## Technik in Kürze
+- Reine **PWA** ohne Build-Schritt: HTML/CSS/JavaScript, keine Frameworks. Keine native App, weil der Nutzer keinen Mac hat.
+- Dateien:
+  - `index.html`: Grundgerüst, SVG-Icons (`<symbol id="i-…">`), Skript-Reihenfolge.
+  - `styles.css`: alles Design. Neue Regeln **unten anhängen**, später Gesetztes gewinnt.
+  - `js/app.js`: die ganze App-Logik in einer IIFE: Zustand, Ansichten, Fenster, Timer, Wochenplan, Einkauf, Sync-Oberfläche.
+  - `js/core.js`: Zutaten erkennen (`resolve`), Abgleich mit dem Vorrat (`match`), Mengen umrechnen,
+    Text-Import (`parseRecipeText`), Zeitangaben finden (`findDurations`), `isHead` für Zwischenüberschriften.
+  - `js/catalog.js`: Zutatenkatalog nach Kategorien mit Synonymen, Format `'Name|synonym,synonym'`.
+  - `js/recipes-family.js`: **Familienrezeptbuch** (18 Rezepte aus dem Word-Dokument des Nutzers). Format
+    `[Titel, 'Familienrezeptbuch', Minuten|null, Portionen|null, [Zutaten], [Schritte], Beschreibung]`.
+    Zutatenzeilen mit Doppelpunkt am Ende (z. B. `Für die Sauce:`) sind Zwischenüberschriften.
+  - `js/ai.js`: Rezept aus Fotos per **Google Gemini** (siehe unten).
+  - `js/sync.js` und `js/sync-config.js`: Synchronisierung über **Firebase** (siehe unten).
+  - `js/images.js`: von `tools/build-images.py` erzeugt, listet `img/r/<slug>.webp`. Zurzeit nur `spaghetti-carbonara`.
+  - `js/vendor/`: `qrcode.js` (MIT) und `jsqr.js` (Apache-2.0, wird erst beim Scannen geladen).
+  - `sw.js`: Service Worker. Er fragt zuerst das Netz und nimmt offline den Cache. Die `SHELL`-Liste muss alle Dateien
+    enthalten, ebenso `APP_FILES` in `app.js`. Die Firebase-Bibliothek von gstatic wird in einem eigenen Cache gehalten.
+  - `firestore.rules`: Schutzregeln (Kopie dessen, was in der Firebase-Konsole eingetragen ist).
+  - `tools/layout-audit.js`: der Layout-Prüfer.
+- Zustand: `localStorage 'wkich.v2'`. Felder: `pantry, own, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits`.
+  Fotos liegen in IndexedDB `wkich` / Store `photos`, Schlüssel ist die Rezept-ID.
+- Weitere Schlüssel: `wkich.gemini` (Schlüssel, nur auf dem Gerät), `wkich.gemini.models`, `wkich.sync` (Sync-Code und Abgleich-Stand),
+  `wkich.ver`. Nur für Tests: `wkich.sync.cfg`, `wkich.sync.emu`.
+- Rezept-IDs:
+  - `f-<slug>` sind die Familienrezepte.
+  - `u…` sind eigene Rezepte.
+  - `u-c-<slug>` sind frühere Sammlungsrezepte, die der Nutzer bearbeitet hatte und die beim Entfernen der Sammlung zu eigenen wurden.
+  - `c-…` gibt es nicht mehr. `dropOldCollection()` räumt alte Verweise darauf auf.
+- **Familienrezepte direkt bearbeiten:** Änderungen liegen in `edits[id]` über dem Original. „Auf Original zurücksetzen“
+  löscht sie. Eigene Rezepte mit Kategorie „Familienrezeptbuch“ erscheinen ebenfalls in diesem Abschnitt.
+- Grundzutaten (Salz, Pfeffer, Öl, Wasser) gelten immer als vorhanden. Fehlende Gewürze zählen nicht als „fehlt“,
+  werden aber angezeigt. Vorschläge zeigen Rezepte mit höchstens 2 fehlenden Zutaten, die einfachsten zuerst.
+
+## KI-Erkennung (Gemini)
+- Der Nutzer wählt Screenshots oder Fotos, z. B. von Chefkoch. `AI.extract` schickt sie direkt aus dem Browser an
+  `generativelanguage.googleapis.com` (der Schlüssel steht im Header `x-goog-api-key`, nicht in der URL).
+  Die Antwort ist JSON nach Schema und füllt den Editor zum Prüfen.
+- Die Modelle holt `GET /v1beta/models` (bis zu 6 Flash- und Flash-Lite-Modelle, 1 Tag zwischengespeichert). Bei 503 (Überlastung) wechselt die App
+  sofort zum nächsten Modell, insgesamt 3 Runden mit Pausen von 6 bzw. 15 s. Die Fehlermeldung zeigt, was jedes Modell geantwortet hat.
+- Bekannt: Googles kostenlose Stufe ist öfter überlastet (503). Das liegt an Google, nicht an der App.
+- Ohne Schlüssel gibt es „Text einfügen“: iOS Live Text kopieren und einfügen, `Core.parseRecipeText` teilt ihn auf.
+
+## Synchronisierung (Firebase)
+- Firebase-Projekt des Nutzers: **`koch-app-b8954`**, kostenlose Spark-Stufe, Firestore Standard, Standort europe-west3.
+  Die Konfiguration in `js/sync-config.js` ist kein Geheimnis. Geschützt wird über die Regeln und den Sync-Code.
+- Die Geräte koppeln sich per **Sync-Code**: 32 Zeichen Crockford-Base32 in 8 Vierergruppen, als QR-Code `wkich-sync:CODE`.
+  Kein Login. Fenster: Einstellungen → Synchronisierung. Das erste Gerät erzeugt den Code, das zweite scannt ihn oder tippt ihn ein.
+- Daten: `sync/{CODE}/data/{bereich}` mit dem Feld `e: {id: {v: JSON-Text|null, t: ms}}`. Jeder Eintrag wird einzeln abgeglichen,
+  die letzte Änderung gewinnt, Löschungen bleiben als `v: null` stehen. Fotos liegen verkleinert unter `sync/{CODE}/photos/{rezeptId}`
+  (`d`: Daten-URL, max. ca. 900 KB). Für Cloud Storage bräuchte man die Bezahlstufe.
+- Bereiche (`SYNC_AREAS` in app.js): pantry, soon, fav, shop, plan, own, shopFreq, hist, edits, settings(planServ).
+  Nicht synchronisiert werden Timer, zugeklappte Kategorien und der Gemini-Schlüssel.
+- Beim Beitreten (`st.first`) wird zuerst der Server-Stand übernommen und erst danach gesendet. Modi: ersetzen oder zusammenführen.
+- Regeln: Lesen und Schreiben ist nur unter `sync/{code}/(data|photos)/{id}` erlaubt, mit Code-Länge ≥ 32. Auflisten und Abfragen über alle Codes sind verboten.
+- Testen mit dem Firestore-Emulator (`npx firebase-tools emulators:start --only firestore --project demo-koch`, Java ist vorhanden)
+  und `localStorage 'wkich.sync.emu' = '127.0.0.1:8085'`.
+  **Keine Testdaten im echten Projekt liegen lassen.** Falls doch nötig, danach per REST löschen.
+
+## Design-Regeln
+- Stil „**warmes Kochbuch**“: cremiges Papier (`--bg`), Terrakotta als Akzent (`--tint`), Überschriften in
+  Apples Serifenschrift New York (`--serif`), sonst SF. Dunkelmodus in warmem Espresso-Braun, nicht Schwarz.
+- „Liquid Glass“ nur für die schwebende Tab-Leiste, Kopfleisten und runde Knöpfe darüber. Inhalte bleiben klar.
+- **Kein KI-Slop:** keine Emojis in der Oberfläche, keine Verläufe oder Effekthascherei. Schlicht und hochwertig wie eine iOS-App.
+- Tabs: Heute · Vorrat · Rezepte · Woche · Einkauf. Die Einstellungen liegen hinter dem Zahnrad auf „Heute“.
+- Fenster-Kopfleiste `.sheet-bar`: Abbrechen links, Titel mittig, Aktion rechts. Bei fehlender Aktion ein leeres `<span>`.
+- Abstände: Flächen ≥ 8 px auseinander, Tippflächen ≥ 28 px (Textknöpfe in Überschriften haben unsichtbar vergrößerte Tippflächen).
+  Knopftexte dürfen auch auf dem iPhone SE nicht umbrechen. Schwebende Leisten (Tab-Leiste, Timer) dürfen ganz unten nichts verdecken.
+- App-Icon: weißer Topf auf Terrakotta.
+- Rezeptbilder (falls neue gewünscht): lockere Tuschezeichnung mit leichter Aquarellfarbe, kräftige schwarze Linie, weißer Grund,
+  keine Schrift. `img/r/<slug>.webp`, 560 px. Danach `python3 tools/build-images.py` ausführen.
+
+## Testen
+- Chromium und Playwright sind in Cloud-Sitzungen vorinstalliert. Die App lokal ausliefern mit `python3 -m http.server 8765` im Repo-Ordner.
+- **Layout-Prüfer:** `node tools/layout-audit.js /tmp/audit`. Ziel ist „Zustände mit Befund: 0“. Wer neue Fenster oder Ansichten baut, nimmt sie dort auf.
+  Für die Sync-Fenster das Firebase-SDK nach `tools/.sdk/` legen (steht in .gitignore) und den Emulator starten (siehe Kopf der Datei).
+- Funktionen in beiden Größen testen (iPhone 15 und iPad), in Hell und Dunkel, und die Browser-Konsole auf Fehler prüfen.
+- Dem Nutzer ehrlich sagen, was getestet wurde. Getestet wird im Browser, nicht auf echten Geräten.
+
+## Bekannte Grenzen
+- Timer klingeln nur bei geöffneter App. iOS pausiert Web-Apps im Hintergrund.
+- iOS erlaubt nicht, eine Webseite automatisch zum Home-Bildschirm hinzuzufügen. Der Nutzer macht das in Safari über Teilen → „Zum Home-Bildschirm“.
+- Gemini kostenlos: gelegentlich 503 (Überlastung) und ein Tageslimit.
+- Bei der Synchronisierung gewinnt die letzte Änderung, wenn derselbe Eintrag auf zwei Geräten gleichzeitig geändert wird.
+
+## Offene Ideen (vom Nutzer noch nicht beauftragt)
+- Skizzen für die Familienrezepte, die noch den Anfangsbuchstaben zeigen.
+- Ersatz-Zutaten, „Plan mir die Woche“, Einkaufsliste teilen, feste Lieblingsartikel, Rückgängig-Knopf, „Überrasch mich“, Rezept per Link teilen.
+- Abgelehnt: Ein Installations-Hinweis in der App. Der Nutzer will keinen.
+
+## Chronik
+Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
+- 1.0–2.3: Prototyp, iOS-Look, Zutatenauswahl, Vorschläge, Wochenplan, „Gekocht“, Timer, „Muss weg“, Einkaufsliste mit Vorschlägen, Auto-Update.
+- 3.0–3.3: Kochbuch-Design, Startseite „Heute“, gezeichnete Rezeptbilder für die (inzwischen entfernte) 150er-Sammlung.
+- 3.4–3.6: KI-Foto-Import mit Gemini (eigener Schlüssel), Ausweichen bei Überlastung.
+- 3.7: Familienrezeptbuch aus dem Word-Dokument, Rezepte direkt bearbeiten und zurücksetzen, Knöpfe im Kochmodus repariert, kein Doppeltipp-Zoom.
+- 3.8–3.9: Synchronisierung über Firebase mit Sync-Code und QR-Code, Projekt `koch-app-b8954` eingetragen und echt getestet.
+- 3.10: Layout systematisch geprüft und korrigiert (Abstände, Kopfleisten, Tippflächen, iPhone SE).
+- 3.11: Die 150 mitgelieferten Rezepte entfernt, nur das Familienrezeptbuch bleibt. Bearbeitete Sammlungsrezepte wurden zu eigenen. Die Timer-Anzeige verdeckt keine Knöpfe mehr.
+- Außerhalb der App: QR-Zettel zum Ausdrucken ohne Spoiler (ohne App-Namen oder Adresse), schwarz-weiß, A4 mit Schnittlinie.
+- 27.12.2026: CLAUDE.md als gemeinsames Gedächtnis angelegt, `tools/layout-audit.js` ins Repository aufgenommen.
