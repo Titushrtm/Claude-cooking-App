@@ -151,9 +151,12 @@
       if (changes.length) { area.apply(changes); touched.add(name); }
     }
     const m = snap.metadata;
-    if (!m.fromCache) { setStatus(m.hasPendingWrites ? 'sending' : 'online'); if (!m.hasPendingWrites) st.last = Date.now(); }
-    if (!m.fromCache && !synced) { synced = true; const w = waiters; waiters = []; setTimeout(() => w.forEach((f) => { try { f(); } catch (e) { console.error(e); } }), 0); }
-    else setStatus(navigator.onLine === false ? 'offline' : 'connecting');
+    if (m.fromCache) setStatus(navigator.onLine === false ? 'offline' : 'connecting');
+    else {
+      if (!m.hasPendingWrites) st.last = Date.now();
+      setStatus(m.hasPendingWrites ? 'sending' : 'online');
+      if (!synced) { synced = true; const w = waiters; waiters = []; setTimeout(() => w.forEach((f) => { try { f(); } catch (e) { console.error(e); } }), 0); }
+    }
     if (first) { delete st.first; persist(); scanNow(); }
     persist();
     if (touched.size) opt.onApplied(touched);
@@ -293,8 +296,28 @@
     if (!st.code || !config()) return;
     try { await boot(); listen(); scanNow(); } catch (e) { setStatus('offline', String(e && e.message || e)); }
   }
-  // Nach einem gescheiterten Start (z. B. offline geöffnet) bei Rückkehr ins Netz erneut versuchen.
-  g.addEventListener('online', () => { if (opt && st.code && !db) init(opt); });
+  // Verbindung erneuern: iOS trennt sie, während die App im Hintergrund liegt, oft ohne dass Firebase es merkt.
+  // Auch nach einem gescheiterten Start oder einem Fehler (Firestore beendet dann das Zuhören) neu versuchen.
+  let waking = false, hiddenAt = 0;
+  async function wake() {
+    if (waking || !opt || !st.code || !config()) return;
+    waking = true;
+    try {
+      if (!db) await init(opt);
+      else {
+        await fs.disableNetwork(db);
+        await fs.enableNetwork(db);
+        if (st.code && status === 'error') listen();
+        scanNow();
+      }
+    } catch (e) { fail(e); } finally { waking = false; }
+  }
+  g.addEventListener('online', wake);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    // Kurzes Wegwischen stört die Verbindung nicht, solange alles in Ordnung war.
+    if (Date.now() - hiddenAt > 15000 || (status !== 'online' && status !== 'sending')) wake();
+  });
 
   g.Sync = { init, changed, photoChanged, connect, disconnect, state, newCode, normCode, exists, isGone, whenSynced, seeded, PREFIX };
 })(window);
