@@ -742,3 +742,10 @@ body.has-timers .page-body { padding-bottom: calc(52px + var(--dock-h, 56px) + v
 .cm-empty { margin-top: 14px; }
 .ca-row .row-title, .ca-row .row-sub { display: block; }
 .d-cats { padding: 6px 0; margin-top: -6px; margin-bottom: 2px; }
+
+/* Link-Import (3.15) */
+.ai-url { display: block; width: 100%; box-sizing: border-box; min-height: 46px; margin: 0 0 12px; padding: 11px 13px; border-radius: 12px; border: 0; background: var(--fill); color: var(--label); font: inherit; font-size: 16px; }
+.ai-url::placeholder { color: var(--label-3, var(--label-2)); }
+.ai-url:focus { outline: 2px solid var(--tint); outline-offset: 0; }
+.ai-url:disabled { opacity: .6; }
+.d-desc { overflow-wrap: anywhere; }

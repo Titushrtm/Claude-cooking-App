@@ -1281,7 +1281,7 @@
   }
 
   // ----- Import: KI-Erkennung aus Fotos (Gemini) oder Text einfügen (Live Text) -----
-  let aiFiles = [], aiThumbs = [], aiAbort = null;
+  let aiFiles = [], aiThumbs = [], aiAbort = null, urlAbort = null;
   function openImport() {
     sheetDirty = false;
     aiFiles = []; aiThumbs.forEach((u) => URL.revokeObjectURL(u)); aiThumbs = [];
@@ -1293,17 +1293,28 @@
         <span></span>
       </div>
       <div class="sheet-body">
-        <div class="group-head">Mit KI aus Fotos</div>
         ${hasKey ? `
+        <div class="group-head">Mit KI aus einem Link</div>
+        <div class="ai-card">
+          <p>Kopiere den Link einer Rezeptseite, z. B. von Chefkoch, und füge ihn hier ein. Die KI ruft die Seite auf und holt das Rezept heraus.</p>
+          <input class="ai-url" id="ai-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.chefkoch.de/rezepte/…">
+          <div class="ai-status" id="url-status" hidden></div>
+          <div class="ai-btns" id="url-btns">
+            <button class="btn full" data-im="url-run">${icon('done')}Rezept holen</button>
+            <button class="btn plain full" data-im="url-paste">${icon('paste')}Link einfügen</button>
+          </div>
+        </div>
+        <div class="group-head">Mit KI aus Fotos</div>
         <div class="ai-card">
           <p>Wähle einen oder mehrere Screenshots bzw. Fotos <b>eines</b> Rezepts, z. B. von Chefkoch oder aus einem Kochbuch. Bei langen Rezepten einfach alle Screenshots von oben nach unten auswählen.</p>
           <div class="ai-thumbs" id="ai-thumbs"></div>
           <div class="ai-status" id="ai-status" hidden></div>
           <div class="ai-btns" id="ai-btns"></div>
         </div>
-        <p class="group-foot">Die Fotos werden zur Erkennung an Google Gemini geschickt. Danach prüfst du das Ergebnis, bevor es gesichert wird.</p>` : `
+        <p class="group-foot">Links und Fotos werden zur Erkennung an Google Gemini geschickt. Danach prüfst du das Ergebnis, bevor es gesichert wird.</p>` : `
+        <div class="group-head">Mit KI aus Fotos oder Links</div>
         <div class="ai-card">
-          <p>Die KI liest Titel, Portionen, Zeit, alle Zutaten und die Zubereitung direkt aus einem Foto oder Screenshot. Dafür brauchst du einmal einen kostenlosen Schlüssel von Google.</p>
+          <p>Die KI liest Titel, Portionen, Zeit, alle Zutaten und die Zubereitung direkt aus einem Foto, einem Screenshot oder dem Link einer Rezeptseite. Dafür brauchst du einmal einen kostenlosen Schlüssel von Google.</p>
           <div class="ai-btns"><button class="btn full" data-im="setup">${icon('gear')}KI-Erkennung einrichten</button></div>
         </div>`}
         <div class="group-head">Oder Text einfügen</div>
@@ -1314,7 +1325,7 @@
         <div class="d-actions"><button class="btn plain full" data-im="paste">${icon('paste')}Einfügen</button></div>
         <textarea class="area" id="im-text" placeholder="Oder hier hineintippen bzw. einfügen …" style="min-height:160px"></textarea>
         <div class="d-actions"><button class="btn plain full" data-im="next">Text übernehmen</button></div>
-      </div>`, () => { if (aiAbort) aiAbort.abort(); aiAbort = null; });
+      </div>`, () => { if (aiAbort) aiAbort.abort(); aiAbort = null; if (urlAbort) urlAbort.abort(); urlAbort = null; });
     if (hasKey) renderAiPick();
   }
   function renderAiPick() {
@@ -1374,6 +1385,55 @@
       if (err && err.code === 'key') $('#ai-btns').insertAdjacentHTML('beforeend', `<button class="btn plain full" data-im="setup">${icon('gear')}Schlüssel ändern</button>`);
     }
   }
+  function urlBusy(on, text) {
+    const st = $('#url-status'); if (!st) return;
+    st.hidden = !on && !text;
+    st.className = 'ai-status' + (on ? ' busy' : ' err');
+    st.innerHTML = on ? `<span class="spin"></span><span>${esc(text)}</span>` : esc(text || '');
+    $('#ai-url').disabled = on;
+    $('#url-btns').innerHTML = on
+      ? `<button class="btn plain full" data-im="url-stop">Abbrechen</button>`
+      : `<button class="btn full" data-im="url-run">${icon('done')}Rezept holen</button>
+         <button class="btn plain full" data-im="url-paste">${icon('paste')}Link einfügen</button>`;
+  }
+  async function runUrl(link) {
+    if (urlAbort || aiAbort) return;
+    const inp = $('#ai-url'); if (!inp) return;
+    const raw = link != null ? link : inp.value;
+    if (!raw.trim()) { toast('Bitte zuerst einen Link einfügen'); inp.focus(); return; }
+    const url = AI.normUrl(raw);
+    if (!url) { urlBusy(false, 'Das ist kein gültiger Link. Er sollte mit https:// beginnen.'); return; }
+    inp.value = url; sheetDirty = true;
+    urlAbort = new AbortController();
+    const t0 = Date.now();
+    let host = ''; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { /* egal */ }
+    urlBusy(true, `Die KI ruft ${host || 'die Seite'} auf und liest das Rezept … das dauert meist 10–30 Sekunden.`);
+    try {
+      const r = await AI.extractUrl(url, {
+        signal: urlAbort.signal,
+        cats: ['Rezept'],
+        onStatus: (s, model, n, of, ms) => {
+          if (s === 'try') urlBusy(true, `Google ist ausgelastet – Versuch mit ${model.replace('gemini-', 'Gemini ')}${n > 1 ? ` (Runde ${n}/${of})` : ''} …`);
+          if (s === 'wait') urlBusy(true, `Alle Gemini-Modelle sind gerade ausgelastet. Neuer Anlauf in ${Math.round(ms / 1000)} Sekunden (Runde ${n}/${of}) …`);
+        }
+      });
+      urlAbort = null;
+      const known = r.ings.filter((l) => Core.resolve(l).known).length;
+      const notice = `<b>Von der KI erkannt:</b> ${r.ings.length} Zutaten (${known} davon für die Suche), ${r.steps.length} Schritte${r.serv ? `, ${r.serv} Portionen` : ''}${r.time ? `, ${r.time} Min` : ''}. Bitte kurz mit der Webseite vergleichen und dann sichern.${r.paraphrased ? '<br>Die Zubereitung wurde in eigenen Worten zusammengefasst.' : ''}`;
+      sheetDirty = false;
+      closeTop(() => openEditor({ id: null, title: r.title, cats: [], time: r.time, serv: r.serv, ings: r.ings, steps: r.steps, desc: 'Quelle: ' + r.url, photo: false }, notice));
+      console.info('KI-Link', r.model, Date.now() - t0, 'ms');
+    } catch (err) {
+      urlAbort = null;
+      if (err && err.name === 'AbortError') { urlBusy(false, ''); return; }
+      urlBusy(false, (err && err.message) || 'Das Rezept konnte nicht geholt werden.');
+      if (err && err.details) $('#url-status').insertAdjacentHTML('beforeend', `<small class="ai-log">${esc(err.details)}</small>`);
+      if (err && err.code === 'key') $('#url-btns').insertAdjacentHTML('beforeend', `<button class="btn plain full" data-im="setup">${icon('gear')}Schlüssel ändern</button>`);
+    }
+  }
+  $('#sheet-panel').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.id === 'ai-url') { e.preventDefault(); e.target.blur(); runUrl(); }
+  });
   $('#sheet-panel').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-im]'); if (!b) return;
     const a = b.dataset.im;
@@ -1386,6 +1446,19 @@
       return renderAiPick();
     }
     if (a === 'run') return runAi();
+    if (a === 'url-run') return runUrl();
+    if (a === 'url-stop') { if (urlAbort) urlAbort.abort(); return; }
+    if (a === 'url-paste') {
+      try {
+        const t = await navigator.clipboard.readText();
+        if (!AI.normUrl(t)) { toast(t.trim() ? 'In der Zwischenablage ist kein Link' : 'Die Zwischenablage ist leer'); return; }
+        $('#ai-url').value = AI.normUrl(t); sheetDirty = true; runUrl();
+      } catch {
+        $('#ai-url').focus();
+        toast('Halte ins Feld und tippe auf „Einfügen“');
+      }
+      return;
+    }
     if (a === 'stop') { if (aiAbort) aiAbort.abort(); return; }
     if (a === 'setup') { sheetDirty = false; return closeTop(() => openKeySheet(true)); }
     if (a === 'paste') {
@@ -1469,6 +1542,11 @@
   function importNext() {
     const text = $('#im-text').value;
     if (!text.trim()) { toast('Bitte zuerst Text einfügen'); return; }
+    // Nur ein Link eingefügt? Dann über die KI holen (falls eingerichtet).
+    if (text.trim().split(/\s+/).length === 1 && AI.normUrl(text)) {
+      if ($('#ai-url')) { $('#ai-url').value = AI.normUrl(text); $('#im-text').value = ''; $('#ai-url').scrollIntoView({ block: 'center', behavior: 'smooth' }); runUrl(); return; }
+      toast('Für Links die KI-Erkennung einrichten'); return;
+    }
     const p = Core.parseRecipeText(text);
     if (!p.ings.length && !p.steps.length) { toast('Darin wurde kein Rezept erkannt'); return; }
     const known = p.ings.filter((l) => Core.resolve(l).known).length;

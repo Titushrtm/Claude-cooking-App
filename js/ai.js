@@ -42,6 +42,24 @@
       `Auf ${n > 1 ? `den ${n} Bildern (in dieser Reihenfolge, Teile EINES Rezepts, z. B. mehrere Screenshots untereinander)` : 'dem Bild'} ist ein Kochrezept, z. B. ein Screenshot einer Rezept-Webseite wie Chefkoch, eine Kochbuchseite oder ein Zettel.`,
       'Übertrage das Rezept vollständig und genau. Erfinde nichts dazu und lass nichts weg.',
       '',
+      ...rules(cats, paraphrase, 'den Bildern')
+    ].join('\n');
+  }
+
+  // Für einen Link: Gemini ruft die Seite selbst ab (Werkzeug „URL-Kontext“).
+  function urlPrompt(cats, url, paraphrase, plain) {
+    return [
+      `Rufe diese Webseite auf und übertrage das Kochrezept, das dort steht: ${url}`,
+      'Nutze ausschließlich den Inhalt dieser Seite, kein Wissen aus anderen Quellen. Übertrage das Rezept vollständig und genau. Erfinde nichts dazu und lass nichts weg.',
+      'Kannst du die Seite nicht abrufen oder steht dort kein Rezept, setze found auf false.',
+      '',
+      ...rules(cats, paraphrase, 'der Seite'),
+      ...(plain ? ['', 'Antworte nur mit einem JSON-Objekt mit den Feldern found (true/false), title, servings, minutes, category, ingredients (Liste), steps (Liste). Kein weiterer Text.'] : [])
+    ].join('\n');
+  }
+
+  function rules(cats, paraphrase, where) {
+    return [
       'Regeln:',
       '- title: der Name des Rezepts.',
       '- servings: Anzahl Portionen als ganze Zahl, 0 wenn nicht angegeben.',
@@ -53,8 +71,8 @@
         : '- steps: die Zubereitung als einzelne Arbeitsschritte in der richtigen Reihenfolge. Lange Absätze sinnvoll in mehrere Schritte teilen. Alle Zeiten, Temperaturen und Mengen behalten. Keine Nummerierung.',
       '- Ignoriere alles, was nicht zum Rezept gehört: Werbung, Bewertungen, Kommentare, Nährwerte, Menüs, Buttons, Uhrzeit/Akku der Statusleiste.',
       '- Schreibe auf Deutsch. Ist das Rezept in einer anderen Sprache, übersetze es ins Deutsche.',
-      '- found: false, wenn auf den Bildern kein Rezept zu erkennen ist (dann die übrigen Felder leer bzw. 0).'
-    ].join('\n');
+      `- found: false, wenn auf ${where} kein Rezept zu erkennen ist (dann die übrigen Felder leer bzw. 0).`
+    ];
   }
 
   function schema(cats) {
@@ -179,7 +197,7 @@
     return FALLBACK_MODELS;
   }
 
-  const SHORT = { busy: 'überlastet', net: 'keine Verbindung', quota: 'Limit erreicht', model: 'nicht verfügbar', bad: 'abgelehnt', recitation: 'wörtlich blockiert', empty: 'leer', long: 'zu lang', parse: 'unvollständig' };
+  const SHORT = { fetch: 'Seite nicht abrufbar', busy: 'überlastet', net: 'keine Verbindung', quota: 'Limit erreicht', model: 'nicht verfügbar', bad: 'abgelehnt', recitation: 'wörtlich blockiert', empty: 'leer', long: 'zu lang', parse: 'unvollständig' };
 
   // Hauptfunktion: Fotos -> {title, serv, time, cat, ings, steps, model}
   async function extract(files, opts) {
@@ -188,25 +206,75 @@
     if (!key) throw new AIError('Noch kein API-Schlüssel eingerichtet.', 'nokey');
     const list = [...files].slice(0, MAX_IMAGES);
     if (!list.length) throw new AIError('Bitte mindestens ein Foto auswählen.', 'noimg');
-    const status = o.onStatus || (() => {});
-    status('prep');
+    (o.onStatus || (() => {}))('prep');
     const imgs = [];
     for (const f of list) {
       try { imgs.push(await prepImage(f)); } catch { throw new AIError('Ein Foto konnte nicht gelesen werden.', 'img'); }
     }
     const cats = o.cats && o.cats.length ? o.cats : ['Eigene Rezepte'];
+    return run(key, o, (model, simple, paraphrase) => {
+      const contents = [{ parts: [{ text: promptText(cats, imgs.length, paraphrase) }, ...imgs.map((d) => ({ inline_data: { mime_type: 'image/jpeg', data: d } }))] }];
+      return simple
+        ? { contents, generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }
+        : { contents, generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema(cats), temperature: 0.1, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'LOW' } } };
+    }, null, 'Auf den Fotos wurde kein Rezept erkannt.');
+  }
+
+  // Link einer Rezeptseite prüfen und vereinheitlichen. Gibt null zurück, wenn es kein Link ist.
+  function normUrl(text) {
+    const t = String(text || '').trim();
+    // Mit https:// oder ohne (z. B. „chefkoch.de/rezepte/…“), auch mitten in einem geteilten Text.
+    const m = t.match(/https?:\/\/[^\s<>"']+/i) || t.match(/(?:^|\s)((?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"']*)?)(?=\s|$)/i);
+    if (!m) return null;
+    const raw = m[1] || m[0];
+    let u;
+    try { u = new URL(/^https?:/i.test(raw) ? raw : 'https://' + raw); } catch { return null; }
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) return null;
+    return u.href.replace(/[).,;]+$/, '');
+  }
+
+  // Link -> Rezept. Gemini ruft die Seite über das Werkzeug „URL-Kontext“ ab.
+  async function extractUrl(link, opts) {
+    const o = opts || {};
+    const key = o.key || getKey();
+    if (!key) throw new AIError('Noch kein API-Schlüssel eingerichtet.', 'nokey');
+    const url = normUrl(link);
+    if (!url) throw new AIError('Das ist kein gültiger Link. Er sollte mit https:// beginnen.', 'nourl');
+    const cats = o.cats && o.cats.length ? o.cats : ['Eigene Rezepte'];
+    const r = await run(key, o, (model, simple, paraphrase) => {
+      const contents = [{ parts: [{ text: urlPrompt(cats, url, paraphrase, simple) }] }];
+      const tools = [{ urlContext: {} }];
+      // Strukturierte Antwort zusammen mit Werkzeugen kennen nur neuere Modelle; sonst schlicht anfragen.
+      return simple
+        ? { contents, tools }
+        : { contents, tools, generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema(cats), temperature: 0.1, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'LOW' } } };
+    }, checkUrl, 'Auf dieser Seite wurde kein Rezept gefunden.');
+    r.url = url;
+    return r;
+  }
+
+  // Hat Gemini die Seite wirklich abrufen können? Sonst nicht weitermachen (sonst würde die KI womöglich raten).
+  function checkUrl(data) {
+    const c = (data.candidates || [])[0] || {};
+    const meta = c.urlContextMetadata || c.url_context_metadata;
+    const list = (meta && (meta.urlMetadata || meta.url_metadata)) || [];
+    const st = list.map((m) => String(m.urlRetrievalStatus || m.url_retrieval_status || ''));
+    if (!st.length || st.some((x) => /SUCCESS/.test(x))) return;
+    if (st.some((x) => /PAYWALL/.test(x))) throw new AIError('Die Seite liegt hinter einer Bezahlschranke oder Anmeldung. Kopier den Rezepttext stattdessen und füge ihn unten ein.', 'paywall');
+    if (st.some((x) => /UNSAFE/.test(x))) throw new AIError('Google hat die Seite als unsicher eingestuft und nicht geöffnet.', 'blocked');
+    return new AIError('Google konnte die Seite nicht abrufen. Manche Seiten sperren das. Kopier den Rezepttext stattdessen und füge ihn unten ein.', 'fetch');
+  }
+
+  // Gemeinsamer Ablauf: Modelle der Reihe nach, bei Überlastung bis zu 3 Runden.
+  async function run(key, o, makeBody, check, noRecipeMsg) {
+    const status = o.onStatus || (() => {});
     let pool = await models(key, o.signal);
     const log = [];           // für die Fehleranzeige: welches Modell hat was geantwortet
     let lastErr = null;
     let paraphrase = false;   // nach einer „Rezitations“-Sperre die Zubereitung in eigenen Worten anfordern
     const simple = new Set(); // Modelle, die eine Einstellung nicht kennen -> schlichte Anfrage
-
-    const body = (model) => {
-      const contents = [{ parts: [{ text: promptText(cats, imgs.length, paraphrase) }, ...imgs.map((d) => ({ inline_data: { mime_type: 'image/jpeg', data: d } }))] }];
-      return simple.has(model)
-        ? { contents, generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } }
-        : { contents, generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema(cats), temperature: 0.1, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'LOW' } } };
-    };
+    const body = (model) => makeBody(model, simple.has(model), paraphrase);
+    let checkFails = 0;
 
     for (let round = 0; round < ROUND_WAIT.length && pool.length; round++) {
       if (ROUND_WAIT[round]) { status('wait', null, round + 1, ROUND_WAIT.length, ROUND_WAIT[round]); await sleep(ROUND_WAIT[round], o.signal); }
@@ -220,19 +288,27 @@
           catch (e) {
             if (e && e.name === 'AbortError') throw e;
             lastErr = e; log.push(model + ': ' + (SHORT[e.code] || e.code));
-            if (e.code === 'bad' && !simple.has(model) && /thinking|schema|generation_?config|response/i.test(e.message)) { simple.add(model); continue; }
+            if (e.code === 'bad' && !simple.has(model) && /thinking|schema|generation_?config|response|tool|mime/i.test(e.message)) { simple.add(model); continue; }
             if (e.code === 'key' || e.code === 'key-new') { e.details = log.join(' · '); throw e; }
             keep = e.code === 'busy' || e.code === 'net'; // später nochmal probieren
             break;
           }
           const { text, finish } = readText(data);
+          if (check) {
+            const ce = check(data);
+            if (ce) {
+              lastErr = ce; log.push(model + ': ' + (SHORT[ce.code] || ce.code)); data = null;
+              if (++checkFails >= 2) { ce.details = log.join(' · '); throw ce; } // Seite sperrt Google – nicht alle Modelle durchprobieren
+              break;
+            }
+          }
           if (finish === 'SAFETY' || finish === 'PROHIBITED_CONTENT') throw new AIError('Google hat die Bilder abgelehnt.', 'blocked');
           if (finish === 'RECITATION' && !paraphrase) { paraphrase = true; data = null; log.push(model + ': ' + SHORT.recitation); continue; }
           if (!text) { lastErr = new AIError('Die KI hat keine Antwort geliefert.', 'empty'); log.push(model + ': ' + SHORT.empty); keep = true; data = null; break; }
           let r;
           try { r = parseResult(text); } catch (e) { lastErr = e; log.push(model + ': ' + SHORT.parse); keep = true; data = null; break; }
           if (finish === 'MAX_TOKENS' && !r.steps.length) { lastErr = new AIError('Das Rezept war zu lang für eine Antwort. Versuch es mit weniger Fotos auf einmal.', 'long'); log.push(model + ': ' + SHORT.long); data = null; break; }
-          if (!r.found || (!r.ings.length && !r.steps.length)) throw new AIError('Auf den Fotos wurde kein Rezept erkannt.', 'norecipe');
+          if (!r.found || (!r.ings.length && !r.steps.length)) throw new AIError(noRecipeMsg, 'norecipe');
           r.model = model; r.paraphrased = paraphrase; r.log = log;
           return r;
         }
@@ -245,5 +321,5 @@
     throw err;
   }
 
-  g.AI = { getKey, setKey, testKey, extract, parseResult, rankModels, MAX_IMAGES, AIError };
+  g.AI = { getKey, setKey, testKey, extract, extractUrl, normUrl, parseResult, rankModels, MAX_IMAGES, AIError };
 })(window);
