@@ -39,7 +39,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Der Cache-Name des Service Workers hängt an der Version. Ohne neue Version bekommen Geräte das Update nicht.
 - Auto-Update: Die App prüft beim Start, bei Rückkehr in den Vordergrund und alle 30 Minuten, ob es eine neue Version gibt.
   Ist ein Fenster offen (`busy()`), wartet sie und zeigt einen Hinweis.
-- **Aktuelle Version: 3.13** (siehe Chronik).
+- **Aktuelle Version: 3.14** (siehe Chronik).
 
 ## Technik in Kürze
 - Reine **PWA** ohne Build-Schritt: HTML/CSS/JavaScript, keine Frameworks. Keine native App, weil der Nutzer keinen Mac hat.
@@ -51,7 +51,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
     Text-Import (`parseRecipeText`), Zeitangaben finden (`findDurations`), `isHead` für Zwischenüberschriften.
   - `js/catalog.js`: Zutatenkatalog nach Kategorien mit Synonymen, Format `'Name|synonym,synonym'`.
   - `js/recipes-family.js` (18 Rezepte aus dem Word-Dokument „Familienrezeptbuch“), `js/recipes-fotos-1.js`
-    (18 Rezepte von Fotos) und `js/recipes-fotos-2.js` (8 Rezepte von Fotos): **Startrezepte**. Format `[Titel, _, Minuten|null, Portionen|null, [Zutaten], [Schritte], Hinweis]`.
+    (18 Rezepte von Fotos), `js/recipes-fotos-2.js` (8) und `js/recipes-fotos-3.js` (30): **Startrezepte**. Format `[Titel, _, Minuten|null, Portionen|null, [Zutaten], [Schritte], Hinweis]`.
     Zutatenzeilen mit Doppelpunkt am Ende (z. B. `Für die Sauce:`) sind Zwischenüberschriften.
     Sie werden **einmalig** als normale Rezepte in `own` übernommen (`SEEDS` und `seedRecipes()` in app.js, Merker `localStorage 'wkich.seeded'`).
     Neue Rezepte von Fotos kommen in eine **neue** Datei/Charge (z. B. `fotos-2`, ID-Präfix wählen) und werden in `SEEDS` ergänzt.
@@ -77,7 +77,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
   - Beim Löschen einer Kategorie bleiben die Rezepte erhalten.
   - Auf „Heute“ und im Wochenplan spielen Kategorien bewusst keine Rolle (Wunsch des Nutzers).
 - Rezept-IDs:
-  - `f-<slug>` sind die Familienrezepte, `p-<slug>` die Rezepte von Fotos (Charge `fotos-1`), `p2-<slug>` Charge `fotos-2`.
+  - `f-<slug>` sind die Familienrezepte, `p-<slug>` die Rezepte von Fotos (Charge `fotos-1`), `p2-<slug>` Charge `fotos-2`, `p3-<slug>` Charge `fotos-3`.
   - **Jede Zutat muss im Katalog stehen** (Wunsch des Nutzers): Fehlt eine Zutat (z. B. Zitronengras), wird sie in `js/catalog.js`
     in der passenden Kategorie ergänzt bzw. als Synonym eingetragen. Dann erscheint sie im Vorrat und in der Einkaufsliste.
     Prüfen mit `Core.resolve`: Am Ende darf keine Zutat „unbekannt“ sein, und keine darf falsch zugeordnet sein (z. B. Zitronengras ≠ Zitronen).
@@ -151,7 +151,6 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 
 ## Offene Ideen (vom Nutzer noch nicht beauftragt)
 - Skizzen für die Rezepte, die noch den Anfangsbuchstaben zeigen.
-- Handschriftlicher Zettel „Eiersalat“ (Video vom 27.12.) war nicht lesbar und wurde weggelassen, der Nutzer trägt ihn selbst ein.
 - „Klassische Pfannkuchen“ (Familienrezeptbuch) endet mitten in der Zubereitung. Das vollständige Grundrezept steht jetzt als „Pfannkuchen (Grundrezept)“ in der App.
 - Ersatz-Zutaten, „Plan mir die Woche“, Einkaufsliste teilen, feste Lieblingsartikel, Rückgängig-Knopf, „Überrasch mich“, Rezept per Link teilen.
 - Abgelehnt: Ein Installations-Hinweis in der App. Der Nutzer will keinen.
@@ -171,3 +170,4 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 3.12: Eigene Kategorien (mehrere pro Rezept, Kacheln mit Vorschau, Verwalten, Mehrfach-Zuordnung). „Eigene Rezepte“ und „Familienrezeptbuch“ sind als Kategorien entfallen, alle Rezepte sind gleich. 18 Rezepte von Fotos übernommen (`recipes-fotos-1.js`), Katalog um Kalbfleisch, Sardinen, Wermut, Marsala, Zitronengras u. a. ergänzt.
 - 3.13: 8 weitere Rezepte von Fotos (`recipes-fotos-2.js`, Charge `fotos-2`). Rindfleischsalat übersprungen (schon da). Katalog um Galgant, Kerbel, Rotbarben, Sherry, Pfirsiche, Fondor u. a. ergänzt. Prüfpunkte in `REZEPTE-PRUEFEN.md`.
 - 27.12.2026: Regel ergänzt: Fehlende Zutaten aus neuen Rezepten immer in den Katalog aufnehmen.
+- 3.14: 30 weitere Rezepte von Fotos (`recipes-fotos-3.js`, Charge `fotos-3`, darunter jetzt auch der Eiersalat). 17 doppelte übersprungen. Katalog um Steckrüben, Kasseler, Schmelzkäse, Tahin, Sternanis u. a. ergänzt.

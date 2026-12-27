@@ -11,8 +11,7 @@ Status: **offen**. Der Nutzer schickt noch weitere Rezepte und kontrolliert dana
 ## Import vom 27.12.2026, Charge `fotos-1` (Version 3.12), Datei `js/recipes-fotos-1.js`
 
 ### Weggelassen
-- [ ] **Eiersalat** (handschriftlicher Zettel im Video): kaum lesbar, ohne Mengen und Zubereitung. Der Nutzer trägt ihn selbst ein.
-      Lesbar war ungefähr: „Remoulade (Milch + Mayo oder Crème fraîche?), Kapern (etwas Saft?), Salz“.
+- [x] **Eiersalat** (handschriftlicher Zettel im Video): damals kaum lesbar. Mit dem neuen Foto im dritten Schwung übernommen, siehe dort.
 
 ### Unsicher, bitte prüfen
 - [ ] **Putenpfanne mit Brokkoli und Champignons:** Auf dem Foto fehlte der Titel. Der Name ist ausgedacht (Quelle laut Ausdruck: instakoch.de).
@@ -24,7 +23,7 @@ Status: **offen**. Der Nutzer schickt noch weitere Rezepte und kontrolliert dana
 - [ ] **Kalbsschnitzel mit Zitronensauce:** Als Zeit stehen 45 Min (laut Rezept 15 Min, dazu 30 Min Marinieren).
 - [ ] **Zitronengras-Tofu:** Im Buch steht „für 2–4 Personen“, eingetragen sind 2 Portionen. Die Zeit steht auf 70 Min (45 Vorbereitung inkl. Marinieren + 25 Kochen).
 - [ ] **Pasta con le sarde:** „Pernot“ ist zu „Pernod“ korrigiert. Die Unterschrift auf dem Blatt ist weggelassen.
-- [ ] **Seeteufel mit Oliven und Tomaten:** Das Foto war sehr klein und wurde vergrößert gelesen. Bitte die Mengen kurz prüfen.
+- [x] **Seeteufel mit Oliven und Tomaten:** Das Foto war sehr klein. Mit dem neuen, scharfen Foto (dritter Schwung) verglichen: alles stimmt.
 
 ### Allgemein vereinheitlicht (alle Rezepte dieser Charge)
 - Lange Einleitungstexte aus den Kochbüchern sind weggelassen, kurze Hinweise wurden übernommen (z. B. italienischer Originalname).
@@ -63,3 +62,59 @@ Status: **offen**. Der Nutzer schickt noch weitere Rezepte und kontrolliert dana
 
 ### Allgemein vereinheitlicht
 - Einheiten: Eßl/Essl. → EL, Teel → TL, „Stengel“ → „Stängel“. Nummerierungen sind entfernt, sie macht die App selbst.
+
+---
+
+## Import vom 27.12.2026, Charge `fotos-3` (Version 3.14), Datei `js/recipes-fotos-3.js`
+
+30 neue Rezepte aus drei Schwüngen Fotos.
+
+### Übersprungen (schon in der App)
+- [ ] Seeteufel mit Oliven und Tomaten, Kalbsschnitzel mit Zitronensauce, Kalbsschnitzel mit Marsalasauce, Spaghetti auf Matrosenart,
+      Auberginen auf ligurische Art, Zucchini und Champignons in Oregano-Vinaigrette, Huhn in Wermut-Sahne, Auberginen in schwarzer Bohnensauce,
+      Zitronengras-Tofu, Honigglasierter Lachs, Pfannkuchen (Grundrezept), Mandelauflauf „Verlorene Birnchen“, Hähnchen süß-sauer,
+      Hühnerfrikassee, Pasta con le sarde, Putenpfanne mit Brokkoli und Champignons, Taco-Eintopf (17 Stück, alle schon seit `fotos-1`).
+
+### Unsicher, bitte prüfen
+- [ ] **Eiersalat** (handschriftlich): Gelesen: „Remoulade (Milch + Majo oder Creme Fraiche), Kapern (etwas Soße), Salz“. „Soße“ ist als Kapernsud gedeutet.
+      **Wie viele Eier, stand nicht da**, deshalb steht „Eier, hart gekocht“ ohne Menge. Die Zubereitung ist aus dem Zettel abgeleitet.
+- [ ] **Himbeer-Joghurt-Nachtisch** (handschriftlich, Titel auf dem Zettel nur „Nachtisch“, 10 Personen): Die Reihenfolge der Zubereitung ist gedeutet
+      (Sahne schlagen, mit Joghurt und Vanillezucker mischen, mit Himbeeren schichten, mit braunem Zucker bestreuen, eine Nacht stehen lassen).
+      Die abgeschnittene rechte Spalte (500 / 375 / 1 / 150, vermutlich die halbe Menge) ist nicht übernommen. Die blaue Notiz steht als Hinweis drin.
+- [ ] **Waffeln (Grundrezept):** Die handschriftlichen Mengen sind **nicht** übernommen, sie sind nur das 5/3-fache der gedruckten:
+      5 Eier, 208 g Zucker, 1,5 Pck. Vanillezucker, 208 g Margarine, 1,5 TL Backpulver, 416 g Mehl, 416 g Milch, 2 Prisen Salz.
+      „Zutaten für 1 Portion“ (Chefkoch) ist weggelassen, Portionen stehen leer.
+- [ ] **Steckrübeneintopf mit Kasseler:** Übernommen ist die **handschriftliche Fassung für 2 Portionen** (400 g Kasseler dicke Rippe, 2 Zwiebeln,
+      800 g–1 kg Steckrüben, ½ l Brühe = ½ Würfel, 2 kleine Birnen, 500 g Kartoffeln). Majoran (2–3 TL) und Öl sind aus dem gedruckten Rezept für 6 Personen.
+      Die gedruckte Fassung steht im Hinweis.
+- [ ] **Ungarische Sauerkrautsuppe:** Im Ausdruck steht „**1 g Butter**“ (sicher ein Druckfehler). Laut Zubereitung 50 g zum Andünsten und etwas für die Brösel,
+      so steht es jetzt drin. Salz und Pfeffer sind ergänzt, weil sie in der Zubereitung vorkommen.
+- [ ] **Blitz-Butterkuchen vom Blech:** Der Hinweis „Als Maß dient der Sahnebecher“ ist von mir (so ist es bei Becherkuchen üblich). Die Unterschrift oben ist weggelassen.
+      „Fett für das Blech“ steht als „etwas Öl für das Blech“ drin.
+- [ ] **Bohneneintopf mit Mettenden:** Der Originaltitel ist **„Bohneneintopf à la Mike“**. Wegen des Namens steht ein neutraler Titel da (in der App änderbar).
+- [ ] **Quark-Sahne-Torte:** Das Blatt hat zwei Varianten. Sie sind jetzt **zwei Rezepte**: „… mit Mandarinen“ (Variante 2) und „… mit Kirschen“ (Variante 1).
+      Ein handschriftlicher Name neben Variante 2 ist weggelassen. Wie die Quarkmasse zusammenkommt (Gelatine nach Packung auflösen, Sahne unterheben,
+      Mandarinen bzw. Kirschen abtropfen), ist ergänzt. Bei Variante 1 steht „2 Vanillepulver“, eingetragen als „2 Päckchen Vanillepulver“.
+- [ ] **Sauce mit den grünen Punkten:** Auf dem Blatt stehen nur Zutaten und der Cognac-Hinweis. Die ersten zwei Schritte (Kräuter schneiden, alles verrühren) sind ergänzt.
+      „Sambal asem“ so übernommen.
+- [ ] **Hawaii-Bowl mit Huli-Huli-Hähnchen:** Die Zubereitung war links abgeschnitten (Seite 2), die Satzanfänge sind sinngemäß ergänzt, z. B. „… kurz mitbraten“.
+      Die Menge der Shiso-Kresse war nicht zu sehen.
+- [ ] **Indisches Hähnchen-Curry mit Kartoffeln:** Der Ausdruck war auf 4 Portionen hochgerechnet (466,67 g usw.). Zurückgerechnet auf **3 Portionen** mit glatten Mengen.
+- [ ] **Gnocchi mit Spinat:** Ebenso auf 5 Portionen hochgerechnet (1,67 Zwiebeln usw.). Zurückgerechnet auf **3 Portionen**.
+- [ ] **Pikante Thai-Suppe:** Handschriftliche Notizen: „mehr“ bei der Sojasauce (übernommen als „laut Notiz: mehr“), „+ 1× Limette, Fischsoße, Knoblauch“
+      (als „Laut Notiz zusätzlich“ übernommen, ohne Mengen). Unsicher: neben den Frühlingszwiebeln „(halb dazu?)“ und als letztes Wort unter den Zusätzen
+      „Salat?“, beides **nicht** übernommen. Die Anmerkung der Redaktion (mit Vornamen) ist als neutraler Tipp gekürzt.
+- [ ] **Bulgursalat mit Grillgemüse und Joghurtsoße:** Auf dem Foto war **nur die Zutatenliste**. Die Zubereitung ist komplett von mir ergänzt, Portionen und Zeit fehlen.
+- [ ] **Indisches Rotes Linsen-Dal:** Die Notiz am Ende („Übrig gebliebenes Dal kann abgedeckt bis zu 5 …“) war abgeschnitten und ist weggelassen.
+- [ ] **Marinade für alle Fleischsorten:** Die Autorin ist weggelassen. Portionen leer, im Hinweis „reicht für 1 kg Grillfleisch“.
+
+### Zeiten
+- Wo Ruhe- oder Marinierzeit angegeben war, ist sie in der Zeit enthalten: Italienischer Nudelsalat 150 Min (30 + 2 Std.), Toskanischer Hähnchen-Auflauf 125 Min
+  (20 + 1 Std. Marinieren + 45 Ofen), Wiener Saftgulasch 210 Min, Marinade 125 Min. Kasselerbraten 150 Min ist aus der Zubereitung geschätzt (2 Std. schmoren).
+- Ohne Zeit: Eiersalat, Himbeer-Joghurt-Nachtisch, beide Quark-Sahne-Torten, Sauce mit den grünen Punkten, Bulgursalat.
+
+### Allgemein vereinheitlicht
+- Markennamen (REWE, Knorr, Nutella) und Nährwerte sind weggelassen. Die Du-Form der Internet-Rezepte ist neutral formuliert.
+- „Gnocchi Burro Salvia – Gnocchi mit Salbeibutter“ heißt „Gnocchi mit Salbeibutter“, „Bowl mit Huli-Huli-Hähnchen“ (Titel abgeschnitten) laut Webadresse „Hawaii-Bowl …“.
+- Neu im Katalog: Mandarinen, Kasseler, Margarine, Schmelzkäse, Pflanzenjoghurt, Zwieback/Knäckebrot, Tahin, Süßstoff, Apfeldicksaft, Schmalz,
+  Teriyakisauce, Malzbier, Weinbrand/Cognac, Bohnenkraut, Sternanis, Kresse, Steckrüben, dazu Synonyme (Mettenden, Expressreis, Geflügelbrühe, Sambal).

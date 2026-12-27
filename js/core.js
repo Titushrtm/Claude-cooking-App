@@ -22,7 +22,7 @@
 
   const SPICE_CAT = 'Kräuter & Gewürze';
   const MEAT_CAT = 'Fleisch & Fisch';
-  const ANIMAL = new Set(['Eier', 'Milch', 'Butter', 'Sahne', 'Schmand', 'Joghurt', 'Quark', 'Frischkäse', 'Mascarpone', 'Käse', 'Parmesan', 'Mozzarella', 'Feta', 'Halloumi', 'Honig', 'Gelatine']);
+  const ANIMAL = new Set(['Eier', 'Milch', 'Butter', 'Sahne', 'Schmand', 'Joghurt', 'Quark', 'Frischkäse', 'Mascarpone', 'Käse', 'Parmesan', 'Mozzarella', 'Feta', 'Halloumi', 'Schmelzkäse', 'Honig', 'Gelatine', 'Schmalz']);
 
   const LETTER = 'a-zäöüß';
   const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
