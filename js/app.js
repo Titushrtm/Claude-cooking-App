@@ -1366,7 +1366,7 @@
         signal: aiAbort.signal,
         cats: ['Rezept'],
         onStatus: (s, model, n, of, ms) => {
-          if (s === 'ai') aiBusy(true, 'Die KI liest das Rezept … das dauert meist 5–20 Sekunden.');
+          if (s === 'ai') aiBusy(true, 'Die KI liest das Rezept …');
           if (s === 'try') aiBusy(true, `Google ist ausgelastet – Versuch mit ${model.replace('gemini-', 'Gemini ')}${n > 1 ? ` (Runde ${n}/${of})` : ''} …`);
           if (s === 'wait') aiBusy(true, `Alle Gemini-Modelle sind gerade ausgelastet. Neuer Anlauf in ${Math.round(ms / 1000)} Sekunden (Runde ${n}/${of}) …`);
         }
@@ -1407,7 +1407,7 @@
     urlAbort = new AbortController();
     const t0 = Date.now();
     let host = ''; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { /* egal */ }
-    urlBusy(true, `Die KI ruft ${host || 'die Seite'} auf und liest das Rezept … das dauert meist 10–30 Sekunden.`);
+    urlBusy(true, `Die KI ruft ${host || 'die Seite'} auf und liest das Rezept …`);
     try {
       const r = await AI.extractUrl(url, {
         signal: urlAbort.signal,

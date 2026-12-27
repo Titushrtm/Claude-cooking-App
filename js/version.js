@@ -1,9 +1,10 @@
 // Einzige Stelle für die Versionsnummer. Wird von der App und vom Service Worker gelesen.
 // Bei jedem Update: Nummer erhöhen und oben in APP_CHANGES einen Eintrag ergänzen.
 (function (g) {
-  g.APP_VERSION = '3.16';
+  g.APP_VERSION = '3.17';
   g.APP_DATE = '27.12.2026';
   g.APP_CHANGES = [
+    ['3.17', '27.12.2026', 'Beim Erkennen von Fotos und Links steht keine geschätzte Dauer mehr'],
     ['3.16', '27.12.2026', 'Rezept per Link übernehmen: Link einer Rezeptseite (z. B. Chefkoch) einfügen, die KI holt das Rezept heraus'],
     ['3.15', '27.12.2026', 'Synchronisierung: Die Anzeige bleibt nicht mehr auf „Verbinde“ stehen, und beim Zurückkehren in die App wird die Verbindung erneuert'],
     ['3.14', '27.12.2026', '30 weitere Rezepte von deinen Fotos, dazu neue Zutaten im Vorrat wie Steckrüben, Kasseler, Bohnenkraut und Sternanis'],

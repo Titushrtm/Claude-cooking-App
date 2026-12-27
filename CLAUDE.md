@@ -39,7 +39,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Der Cache-Name des Service Workers hängt an der Version. Ohne neue Version bekommen Geräte das Update nicht.
 - Auto-Update: Die App prüft beim Start, bei Rückkehr in den Vordergrund und alle 30 Minuten, ob es eine neue Version gibt.
   Ist ein Fenster offen (`busy()`), wartet sie und zeigt einen Hinweis.
-- **Aktuelle Version: 3.16** (siehe Chronik).
+- **Aktuelle Version: 3.17** (siehe Chronik).
 
 ## Technik in Kürze
 - Reine **PWA** ohne Build-Schritt: HTML/CSS/JavaScript, keine Frameworks. Keine native App, weil der Nutzer keinen Mac hat.
@@ -180,3 +180,4 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 3.14: 30 weitere Rezepte von Fotos (`recipes-fotos-3.js`, Charge `fotos-3`, darunter jetzt auch der Eiersalat). 17 doppelte übersprungen. Katalog um Steckrüben, Kasseler, Schmelzkäse, Tahin, Sternanis u. a. ergänzt.
 - 3.15: Sync-Anzeige blieb seit 3.12 auf „Verbinde“ stehen (falsches `else` in `onData`), behoben. Verbindung wird bei Rückkehr in die App erneuert, auch nach gescheitertem Start.
 - 3.16: Rezept per Link übernehmen (Gemini ruft die Seite über URL-Kontext ab). Foto- und Link-Import teilen sich den Ablauf `run()` in ai.js.
+- 3.17: Zeitschätzungen („das dauert meist …“) aus den Hinweisen beim KI-Import entfernt (Wunsch des Nutzers: keine Dauer anzeigen).
