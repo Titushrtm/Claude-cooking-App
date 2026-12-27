@@ -1,9 +1,10 @@
 // Einzige Stelle für die Versionsnummer. Wird von der App und vom Service Worker gelesen.
 // Bei jedem Update: Nummer erhöhen und oben in APP_CHANGES einen Eintrag ergänzen.
 (function (g) {
-  g.APP_VERSION = '3.19';
+  g.APP_VERSION = '3.20';
   g.APP_DATE = '27.12.2026';
   g.APP_CHANGES = [
+    ['3.20', '27.12.2026', 'Zutaten zuordnen: Zutaten lassen sich jetzt für die Suche ignorieren oder aus dem Rezept entfernen. Kleine Korrektur in der Liste'],
     ['3.19', '27.12.2026', 'Nicht erkannte Zutaten zuordnen: im Editor, auf der Rezeptseite oder gesammelt unter Einstellungen → Zutaten zuordnen. Eigene neue Zutaten erscheinen im Vorrat'],
     ['3.18', '27.12.2026', 'KI-Import hängt nicht mehr endlos: Antwortet Google nicht, probiert die App ein anderes Modell und gibt nach zwei Versuchen eine klare Meldung'],
     ['3.17', '27.12.2026', 'Beim Erkennen von Fotos und Links steht keine geschätzte Dauer mehr'],

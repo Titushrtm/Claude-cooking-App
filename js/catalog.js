@@ -80,7 +80,7 @@ window.CATALOG = {
     'Garnelen|garnele,shrimps,scampi,krabben',
     'Fischfilet|seelachs,kabeljau,dorsch,pangasius,rotbarsch,weißfisch,forelle,seeteufel,zander,dorade,rotbarbe,rotbarben',
     'Sardinen|sardine',
-    'Kalbfleisch|kalbsschnitzel,kalbsfilet,kalbsbraten,kalb',
+    'Kalbfleisch|kalbsschnitzel,kalbsfilet,kalbsbraten,kalbsgeschnetzeltes,kalb',
     'Lammfleisch|lamm,lammkotelett,lammhack'
   ],
   'Milchprodukte & Eier': [

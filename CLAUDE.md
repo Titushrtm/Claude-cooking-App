@@ -39,7 +39,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Der Cache-Name des Service Workers hängt an der Version. Ohne neue Version bekommen Geräte das Update nicht.
 - Auto-Update: Die App prüft beim Start, bei Rückkehr in den Vordergrund und alle 30 Minuten, ob es eine neue Version gibt.
   Ist ein Fenster offen (`busy()`), wartet sie und zeigt einen Hinweis.
-- **Aktuelle Version: 3.19** (siehe Chronik).
+- **Aktuelle Version: 3.20** (siehe Chronik).
 
 ## Technik in Kürze
 - Reine **PWA** ohne Build-Schritt: HTML/CSS/JavaScript, keine Frameworks. Keine native App, weil der Nutzer keinen Mac hat.
@@ -91,6 +91,8 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
   laufen (leert den Erkennungs-Zwischenspeicher). Greift nur, wenn der Katalog die Zutat nicht kennt. Eigene Zutaten stehen im Vorrat in ihrer Kategorie.
   Zugänge: graue Chips im Editor, Zeilen „zuordnen“ auf der Rezeptseite, Einstellungen → „Zutaten zuordnen“ (Liste aller nicht erkannten Zutaten
   aus allen Rezepten plus vorhandene Zuordnungen). Das Zuordnen-Fenster ist ein zweites Blatt (`#sheet2`, `openSheet2`) über dem Editor.
+  Zusätzlich „Für die Suche ignorieren“ (`aliases[name] = '-'`, Zutat zählt wie optional) und „Aus dem Rezept entfernen“
+  (aus dem Editor nur im Textfeld, von der Rezeptseite aus diesem Rezept, aus der Übersicht aus allen Rezepten, jeweils mit Rückfrage).
   Beides wird synchronisiert und steckt im Backup.
 - Bilder: eigenes Foto (`r.photo`, IndexedDB), sonst Zeichnung (`r.sketch` = Dateiname in `img/r/`), sonst Anfangsbuchstabe.
 - Grundzutaten (Salz, Pfeffer, Öl, Wasser) gelten immer als vorhanden. Fehlende Gewürze zählen nicht als „fehlt“,
@@ -191,3 +193,4 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 3.17: Zeitschätzungen („das dauert meist …“) aus den Hinweisen beim KI-Import entfernt (Wunsch des Nutzers: keine Dauer anzeigen).
 - 3.18: Zeitlimit pro KI-Anfrage (vorher konnte der Link-Import minutenlang hängen), Hinweis bei langer Wartezeit.
 - 3.19: Nicht erkannte Zutaten zuordnen (Editor, Rezeptseite, Einstellungen), eigene Zutaten mit Kategorie im Vorrat. Neue Zustandsfelder `aliases`, `myIngs` (synchronisiert). Vollständige Prüfung nicht gelaufen.
+- 3.20: Zuordnen-Fenster: Ignorieren und Entfernen ergänzt, Zeilen der Übersicht korrigiert (Text klebte zusammen). Katalog: Kalbsgeschnetzeltes → Kalbfleisch.

@@ -761,3 +761,6 @@ body.has-timers .page-body { padding-bottom: calc(52px + var(--dock-h, 56px) + v
 .ing.unknown .mark svg { opacity: 1; color: var(--label-2); width: 13px; height: 13px; stroke-width: 2; }
 .ing .tag.map { color: var(--tint); font-weight: 500; }
 .chip-hint { color: var(--label-2); font-size: 15px; padding: 6px 2px; }
+#ingman .row-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.recog button.unk.ign { text-decoration: line-through; opacity: .7; }
+.ing.ignored .row-title { color: var(--label-2); }

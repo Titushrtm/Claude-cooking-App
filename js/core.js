@@ -120,7 +120,7 @@
       res = { key: clean ? clean[0].toUpperCase() + clean.slice(1) : p.raw, basic: false, cat: null, known: false };
       res = userResolve(res) || res;
     }
-    res.optional = p.optional;
+    res.optional = p.optional || !!res.ignored;
     res.spice = res.cat === SPICE_CAT;
     RESOLVE_CACHE.set(raw, res);
     return res;
@@ -131,6 +131,7 @@
   // oder als eigene Zutat mit Kategorie anlegen. Gilt nur für Zutaten, die der Katalog nicht kennt.
   const ALIAS = new Map();    // kleingeschriebener Name -> Zielname
   const MY_ITEMS = new Map(); // eigener Zutatenname -> Kategorie
+  const IGNORE = '-';          // Zuordnung „für die Suche ignorieren“
   const lowKey = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
   function target(name) {
     if (BY_NAME.has(name)) return { key: name, basic: false, cat: BY_NAME.get(name).cat, known: true };
@@ -140,6 +141,7 @@
   }
   function userResolve(res) {
     const k = lowKey(res.key);
+    if (ALIAS.get(k) === IGNORE) return { key: res.key, basic: false, cat: null, known: true, alias: true, ignored: true };
     if (ALIAS.has(k)) { const t = target(ALIAS.get(k)); if (t) return Object.assign(t, { alias: true }); }
     for (const name of MY_ITEMS.keys()) if (lowKey(name) === k) return target(name);
     return null;

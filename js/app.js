@@ -1019,7 +1019,11 @@
         </div>
         <div class="group">${m.items.map((i) => i.head ? `
           <div class="row ing-head">${esc(i.line.replace(/:\s*$/, ''))}</div>` : `
-          ${Core.resolve(i.line).known ? `<button class="row ing ${i.basic ? 'basic' : i.have ? 'have' : ''}" data-ing="${esc(i.key)}" ${i.basic ? 'disabled' : ''}>
+          ${Core.resolve(i.line).ignored ? `<button class="row ing unknown ignored" data-dmap="${esc(i.key)}">
+            <span class="mark">${icon('minus')}</span>
+            <span class="row-main"><span class="row-title">${esc(Core.scaleLine(i.line, factor))}</span></span>
+            <span class="tag">ignoriert</span>
+          </button>` : Core.resolve(i.line).known ? `<button class="row ing ${i.basic ? 'basic' : i.have ? 'have' : ''}" data-ing="${esc(i.key)}" ${i.basic ? 'disabled' : ''}>
             <span class="mark">${icon('check')}</span>
             <span class="row-main"><span class="row-title">${esc(Core.scaleLine(i.line, factor))}</span></span>
             <span class="tag">${tag(i)}</span>
@@ -1052,7 +1056,7 @@
       toast(fav.has(r.id) ? 'Zu Favoriten hinzugefügt' : 'Aus Favoriten entfernt'); return;
     }
     if (t.dataset.serv) { detail.serv = Math.max(1, Math.min(24, detail.serv + +t.dataset.serv)); renderDetail(); return; }
-    if (t.dataset.dmap !== undefined) { openMapper(t.dataset.dmap); return; }
+    if (t.dataset.dmap !== undefined) { openMapper(t.dataset.dmap, null, { rid: r.id }); return; }
     if (t.dataset.ing !== undefined) {
       const res = Core.resolve(r.ings.find((l) => Core.resolve(l).key === t.dataset.ing) || t.dataset.ing);
       if (res.basic) return;
@@ -1203,12 +1207,17 @@
     return ingTargets().filter((n) => { const m = norm(n); return (m.length >= 3 && k.includes(m)) || parts.some((t) => m.includes(t)); }).slice(0, 8);
   }
   let mapCtx = null;
-  function openMapper(raw, after) {
+  // where: {rid} = von der Rezeptseite, {editor: true} = aus dem Editor, sonst aus der Übersicht (alle Rezepte)
+  const lineIs = (l, low) => !Core.isHead(l) && Core.lowKey(Core.rawKey(l)) === low;
+  function openMapper(raw, after, where) {
     const low = Core.lowKey(raw);
     const cur = aliases[low] || null;
     const mineSame = Object.keys(myIngs).find((n) => Core.lowKey(n) === low) || null;
-    mapCtx = { raw, low, after, cat: mineSame ? myIngs[mineSame].cat : '' };
-    const state = cur ? `zählt für die Suche als <b>${esc(cur)}</b>.` : mineSame ? `ist eine eigene Zutat unter <b>${esc(myIngs[mineSame].cat)}</b>.` : 'wird für die Suche noch nicht erkannt.';
+    mapCtx = { raw, low, after, where: where || {}, cat: mineSame ? myIngs[mineSame].cat : '' };
+    const w = mapCtx.where;
+    const nRec = w.rid || w.editor ? 1 : all().filter((r) => r.ings.some((l) => lineIs(l, low))).length;
+    const removeLabel = w.editor || w.rid ? 'Aus dem Rezept entfernen' : nRec > 1 ? `Aus ${nRec} Rezepten entfernen` : 'Aus dem Rezept entfernen';
+    const state = cur === '-' ? 'wird für die Suche ignoriert.' : cur ? `zählt für die Suche als <b>${esc(cur)}</b>.` : mineSame ? `ist eine eigene Zutat unter <b>${esc(myIngs[mineSame].cat)}</b>.` : 'wird für die Suche noch nicht erkannt.';
     openSheet2(`
       <div class="sheet-bar">
         <button class="l" data-mp="cancel">Abbrechen</button>
@@ -1218,6 +1227,12 @@
       <div class="sheet-body">
         <div class="notice">„<b>${esc(raw)}</b>“ ${state}</div>
         ${cur || mineSame ? `<div class="d-actions"><button class="btn plain full" data-mp="unmap">Zuordnung aufheben</button></div>` : ''}
+        <div class="group-head">Nicht gebraucht oder falsch?</div>
+        <div class="group">
+          ${cur === '-' ? '' : `<button class="row tint" data-mp="ignore">Für die Suche ignorieren</button>`}
+          ${nRec ? `<button class="row danger" data-mp="remove">${removeLabel}</button>` : ''}
+        </div>
+        <p class="group-foot">Ignorieren: Die Zutat bleibt im Rezept stehen, zählt aber nie als fehlend. Entfernen: Die Zeile wird aus ${w.editor || w.rid || nRec <= 1 ? 'dem Rezept' : 'den Rezepten'} gelöscht.</p>
         <div class="group-head">Gehört zu einer vorhandenen Zutat</div>
         <input class="ai-url" id="mp-q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Zutat suchen, z. B. Hähnchen">
         <div class="chip-box" id="mp-hits"></div>
@@ -1268,6 +1283,28 @@
     }
     const a = b.dataset.mp;
     if (a === 'cancel') return closeTop();
+    if (a === 'ignore') {
+      aliases[low] = '-';
+      const mine = Object.keys(myIngs).find((n) => Core.lowKey(n) === low);
+      if (mine) { delete myIngs[mine]; pantry.delete(mine); soon.delete(mine); }
+      return mappingChanged(`„${raw}“ wird für die Suche ignoriert`);
+    }
+    if (a === 'remove') {
+      const w = mapCtx.where;
+      if (w.editor) {
+        const ta = $('#ed-ings');
+        if (ta) { ta.value = ta.value.split('\n').filter((l) => !lineIs(l.trim(), low)).join('\n'); sheetDirty = true; }
+        return closeTop(() => { renderRecog(); toast(`„${raw}“ entfernt – zum Speichern auf „Sichern“ tippen`); });
+      }
+      const hit = w.rid ? own.filter((r) => r.id === w.rid) : own.filter((r) => r.ings.some((l) => lineIs(l, low)));
+      const what = hit.length === 1 ? `aus „${hit[0].title}“` : `aus ${hit.length} Rezepten`;
+      actionSheet(`„${raw}“ ${what} entfernen?`, [{ label: 'Entfernen', danger: true, fn: () => {
+        const ids = new Set(hit.map((r) => r.id));
+        own = own.map((r) => (ids.has(r.id) ? { ...r, ings: r.ings.filter((l) => !lineIs(l, low)) } : r));
+        mappingChanged(`„${raw}“ ${what} entfernt`);
+      } }]);
+      return;
+    }
     if (a === 'unmap') {
       delete aliases[low];
       const mine = Object.keys(myIngs).find((n) => Core.lowKey(n) === low);
@@ -1311,7 +1348,7 @@
     const maps = Object.entries(aliases).sort((a, b) => a[0].localeCompare(b[0], 'de'));
     const mine = Object.entries(myIngs).sort((a, b) => a[0].localeCompare(b[0], 'de'));
     const rowsU = list.map((u) => `<button class="row" data-im-map="${esc(u.name)}"><span class="row-main"><span class="row-title">${esc(u.name)}</span><span class="row-sub">${u.ids.size === 1 ? 'in 1 Rezept' : `in ${u.ids.size} Rezepten`}</span></span><span class="row-trail">Zuordnen</span>${icon('chev', 'chev')}</button>`).join('');
-    const rowsM = maps.map(([k, v]) => `<button class="row" data-im-map="${esc(cap(k))}"><span class="row-main row-title">${esc(cap(k))}</span><span class="row-trail">${esc(v)}</span>${icon('chev', 'chev')}</button>`).join('');
+    const rowsM = maps.map(([k, v]) => `<button class="row" data-im-map="${esc(cap(k))}"><span class="row-main row-title">${esc(cap(k))}</span><span class="row-trail">${v === '-' ? 'ignoriert' : esc(v)}</span>${icon('chev', 'chev')}</button>`).join('');
     const rowsI = mine.map(([k, v]) => `<button class="row" data-im-map="${esc(k)}"><span class="row-main row-title">${esc(k)}</span><span class="row-trail">${esc(v.cat)}</span>${icon('chev', 'chev')}</button>`).join('');
     const html = `
       <div class="sheet-bar">
@@ -1334,7 +1371,7 @@
     const b = e.target.closest('[data-im-map]');
     if (b) { openMapper(b.dataset.imMap, () => openIngManager(true)); return; }
     const u = e.target.closest('[data-recog]');
-    if (u) openMapper(u.dataset.recog, renderRecog);
+    if (u) openMapper(u.dataset.recog, renderRecog, { editor: true });
   });
 
   // ----- Editor -----
@@ -1376,7 +1413,7 @@
   function renderRecog() {
     const lines = $('#ed-ings').value.split('\n').map((l) => l.trim()).filter(Boolean);
     $('#ed-recog').innerHTML = lines.length
-      ? lines.filter((l) => !Core.isHead(l)).map((l) => { const r = Core.resolve(l); return r.known ? `<span>${esc(r.key)}</span>` : `<button type="button" class="unk" data-recog="${esc(r.key)}">${esc(r.key)}</button>`; }).join('') + `<span class="unk hint">Grün = für die Suche erkannt.${lines.some((l) => !Core.isHead(l) && !Core.resolve(l).known) ? ' Graue antippen zum Zuordnen.' : ''}</span>`
+      ? lines.filter((l) => !Core.isHead(l)).map((l) => { const r = Core.resolve(l); return r.ignored ? `<button type="button" class="unk ign" data-recog="${esc(r.key)}">${esc(r.key)}</button>` : r.known ? `<span>${esc(r.key)}</span>` : `<button type="button" class="unk" data-recog="${esc(r.key)}">${esc(r.key)}</button>`; }).join('') + `<span class="unk hint">Grün = für die Suche erkannt.${lines.some((l) => !Core.isHead(l) && !Core.resolve(l).known) ? ' Graue antippen zum Zuordnen.' : ''}</span>`
       : '';
   }
   async function renderEdPhoto() {
