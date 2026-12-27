@@ -39,7 +39,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Der Cache-Name des Service Workers hängt an der Version. Ohne neue Version bekommen Geräte das Update nicht.
 - Auto-Update: Die App prüft beim Start, bei Rückkehr in den Vordergrund und alle 30 Minuten, ob es eine neue Version gibt.
   Ist ein Fenster offen (`busy()`), wartet sie und zeigt einen Hinweis.
-- **Aktuelle Version: 3.15** (siehe Chronik).
+- **Aktuelle Version: 3.16** (siehe Chronik).
 
 ## Technik in Kürze
 - Reine **PWA** ohne Build-Schritt: HTML/CSS/JavaScript, keine Frameworks. Keine native App, weil der Nutzer keinen Mac hat.
@@ -97,7 +97,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Die Modelle holt `GET /v1beta/models` (bis zu 6 Flash- und Flash-Lite-Modelle, 1 Tag zwischengespeichert). Bei 503 (Überlastung) wechselt die App
   sofort zum nächsten Modell, insgesamt 3 Runden mit Pausen von 6 bzw. 15 s. Die Fehlermeldung zeigt, was jedes Modell geantwortet hat.
 - Bekannt: Googles kostenlose Stufe ist öfter überlastet (503). Das liegt an Google, nicht an der App.
-- **Rezept per Link** (seit 3.15): `AI.extractUrl` schickt den Link mit dem Werkzeug `tools: [{ urlContext: {} }]` an `generateContent`,
+- **Rezept per Link** (seit 3.16): `AI.extractUrl` schickt den Link mit dem Werkzeug `tools: [{ urlContext: {} }]` an `generateContent`,
   Gemini ruft die Seite selbst ab (der Browser darf fremde Seiten wegen CORS nicht laden). `checkUrl` prüft `candidates[0].urlContextMetadata`:
   PAYWALL/UNSAFE bricht sofort ab, ERROR bei 2 Modellen hintereinander auch (Seite sperrt Google). Lehnt ein Modell Werkzeug + JSON-Schema ab,
   geht dieselbe Anfrage ohne `generationConfig` raus (JSON nur per Anweisung). Der Link landet als „Quelle: …“ in der Beschreibung.
@@ -119,8 +119,9 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
   Unveränderte Startrezepte zählen beim Beitreten nicht als eigene Daten, ein frisches Gerät wird also nicht nach Ersetzen/Zusammenführen gefragt.
   Nicht synchronisiert werden Timer, zugeklappte Kategorien und der Gemini-Schlüssel.
 - Beim Beitreten (`st.first`) wird zuerst der Server-Stand übernommen und erst danach gesendet. Modi: ersetzen oder zusammenführen.
+- `wake()` in sync.js erneuert die Verbindung bei Rückkehr in die App (nach > 15 s oder wenn nicht verbunden) und bei wieder vorhandenem Netz.
 - Regeln: Lesen und Schreiben ist nur unter `sync/{code}/(data|photos)/{id}` erlaubt, mit Code-Länge ≥ 32. Auflisten und Abfragen über alle Codes sind verboten.
-- Testen mit dem Firestore-Emulator (`npx firebase-tools emulators:start --only firestore --project demo-koch`, Java ist vorhanden)
+- Testen mit dem Firestore-Emulator (`npx firebase-tools@14 emulators:start --only firestore --project demo-koch`, Java ist vorhanden, neuere firebase-tools brauchen Java 25)
   und `localStorage 'wkich.sync.emu' = '127.0.0.1:8085'`.
   **Keine Testdaten im echten Projekt liegen lassen.** Falls doch nötig, danach per REST löschen.
 
@@ -177,4 +178,5 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 3.13: 8 weitere Rezepte von Fotos (`recipes-fotos-2.js`, Charge `fotos-2`). Rindfleischsalat übersprungen (schon da). Katalog um Galgant, Kerbel, Rotbarben, Sherry, Pfirsiche, Fondor u. a. ergänzt. Prüfpunkte in `REZEPTE-PRUEFEN.md`.
 - 27.12.2026: Regel ergänzt: Fehlende Zutaten aus neuen Rezepten immer in den Katalog aufnehmen.
 - 3.14: 30 weitere Rezepte von Fotos (`recipes-fotos-3.js`, Charge `fotos-3`, darunter jetzt auch der Eiersalat). 17 doppelte übersprungen. Katalog um Steckrüben, Kasseler, Schmelzkäse, Tahin, Sternanis u. a. ergänzt.
-- 3.15: Rezept per Link übernehmen (Gemini ruft die Seite über URL-Kontext ab). Foto- und Link-Import teilen sich den Ablauf `run()` in ai.js.
+- 3.15: Sync-Anzeige blieb seit 3.12 auf „Verbinde“ stehen (falsches `else` in `onData`), behoben. Verbindung wird bei Rückkehr in die App erneuert, auch nach gescheitertem Start.
+- 3.16: Rezept per Link übernehmen (Gemini ruft die Seite über URL-Kontext ab). Foto- und Link-Import teilen sich den Ablauf `run()` in ai.js.
