@@ -111,21 +111,34 @@
     if (signal) signal.addEventListener('abort', () => { clearTimeout(t); fail(new DOMException('Abgebrochen', 'AbortError')); }, { once: true });
   });
 
-  async function call(path, key, body, signal) {
-    let res;
+  // Jede Anfrage hat ein Zeitlimit: Hängt Google, wartet die App nicht endlos, sondern probiert das nächste Modell.
+  async function call(path, key, body, signal, limit) {
+    const ctl = new AbortController();
+    let timedOut = false;
+    const onAbort = () => ctl.abort();
+    if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, limit || 60000);
     try {
-      res = await fetch(BASE + path, {
-        method: body ? 'POST' : 'GET',
-        headers: Object.assign({ 'x-goog-api-key': key }, body ? { 'Content-Type': 'application/json' } : {}),
-        body: body ? JSON.stringify(body) : undefined,
-        signal
-      });
-    } catch (e) {
-      if (e && e.name === 'AbortError') throw e;
-      throw new AIError('Keine Verbindung zu Google. Bist du online?', 'net');
+      let res;
+      try {
+        res = await fetch(BASE + path, {
+          method: body ? 'POST' : 'GET',
+          headers: Object.assign({ 'x-goog-api-key': key }, body ? { 'Content-Type': 'application/json' } : {}),
+          body: body ? JSON.stringify(body) : undefined,
+          signal: ctl.signal
+        });
+        if (!res.ok) throw await toError(res);
+        return await res.json();
+      } catch (e) {
+        if (e instanceof AIError) throw e;
+        if (timedOut) throw new AIError('Google hat zu lange nicht geantwortet.', 'slow');
+        if (e && e.name === 'AbortError') throw e;
+        throw new AIError('Keine Verbindung zu Google. Bist du online?', 'net');
+      }
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
     }
-    if (!res.ok) throw await toError(res);
-    return res.json();
   }
 
   // Schlüssel prüfen, ohne Kontingent zu verbrauchen.
@@ -184,7 +197,7 @@
       if (c && c.k === key.slice(-6) && Date.now() - c.t < 864e5 && c.m.length) return c.m;
     } catch { /* ignorieren */ }
     try {
-      const d = await call('/models?pageSize=1000', key, null, signal);
+      const d = await call('/models?pageSize=1000', key, null, signal, 15000);
       const names = (d.models || [])
         .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
         .map((m) => String(m.name || '').replace(/^models\//, ''));
@@ -197,7 +210,7 @@
     return FALLBACK_MODELS;
   }
 
-  const SHORT = { fetch: 'Seite nicht abrufbar', busy: 'überlastet', net: 'keine Verbindung', quota: 'Limit erreicht', model: 'nicht verfügbar', bad: 'abgelehnt', recitation: 'wörtlich blockiert', empty: 'leer', long: 'zu lang', parse: 'unvollständig' };
+  const SHORT = { slow: 'keine Antwort', fetch: 'Seite nicht abrufbar', busy: 'überlastet', net: 'keine Verbindung', quota: 'Limit erreicht', model: 'nicht verfügbar', bad: 'abgelehnt', recitation: 'wörtlich blockiert', empty: 'leer', long: 'zu lang', parse: 'unvollständig' };
 
   // Hauptfunktion: Fotos -> {title, serv, time, cat, ings, steps, model}
   async function extract(files, opts) {
@@ -274,7 +287,8 @@
     let paraphrase = false;   // nach einer „Rezitations“-Sperre die Zubereitung in eigenen Worten anfordern
     const simple = new Set(); // Modelle, die eine Einstellung nicht kennen -> schlichte Anfrage
     const body = (model) => makeBody(model, simple.has(model), paraphrase);
-    let checkFails = 0;
+    let checkFails = 0, slowFails = 0;
+    const limit = o.timeout || 60000;
 
     for (let round = 0; round < ROUND_WAIT.length && pool.length; round++) {
       if (ROUND_WAIT[round]) { status('wait', null, round + 1, ROUND_WAIT.length, ROUND_WAIT[round]); await sleep(ROUND_WAIT[round], o.signal); }
@@ -284,15 +298,21 @@
         status(round === 0 && i === 0 ? 'ai' : 'try', model, round + 1, ROUND_WAIT.length);
         let data = null, keep = false;
         for (let attempt = 0; attempt < 3 && !data; attempt++) {
-          try { data = await call(`/models/${model}:generateContent`, key, body(model), o.signal); }
+          // Dauert es auffällig lange, sagt die App Bescheid (ohne Zeitangabe).
+          const slowHint = setTimeout(() => status('slow', model, round + 1, ROUND_WAIT.length), 20000);
+          try { data = await call(`/models/${model}:generateContent`, key, body(model), o.signal, limit); }
           catch (e) {
             if (e && e.name === 'AbortError') throw e;
             lastErr = e; log.push(model + ': ' + (SHORT[e.code] || e.code));
+            if (e.code === 'slow' && ++slowFails >= 2) {
+              const err = new AIError('Google antwortet gerade nicht. Versuch es in ein paar Minuten noch einmal.', 'slow');
+              err.details = log.join(' · '); throw err;
+            }
             if (e.code === 'bad' && !simple.has(model) && /thinking|schema|generation_?config|response|tool|mime/i.test(e.message)) { simple.add(model); continue; }
             if (e.code === 'key' || e.code === 'key-new') { e.details = log.join(' · '); throw e; }
             keep = e.code === 'busy' || e.code === 'net'; // später nochmal probieren
             break;
-          }
+          } finally { clearTimeout(slowHint); }
           const { text, finish } = readText(data);
           if (check) {
             const ce = check(data);

@@ -1367,6 +1367,7 @@
         cats: ['Rezept'],
         onStatus: (s, model, n, of, ms) => {
           if (s === 'ai') aiBusy(true, 'Die KI liest das Rezept …');
+          if (s === 'slow') aiBusy(true, 'Google braucht gerade länger als sonst …');
           if (s === 'try') aiBusy(true, `Google ist ausgelastet – Versuch mit ${model.replace('gemini-', 'Gemini ')}${n > 1 ? ` (Runde ${n}/${of})` : ''} …`);
           if (s === 'wait') aiBusy(true, `Alle Gemini-Modelle sind gerade ausgelastet. Neuer Anlauf in ${Math.round(ms / 1000)} Sekunden (Runde ${n}/${of}) …`);
         }
@@ -1412,7 +1413,9 @@
       const r = await AI.extractUrl(url, {
         signal: urlAbort.signal,
         cats: ['Rezept'],
+        timeout: 75000,
         onStatus: (s, model, n, of, ms) => {
+          if (s === 'slow') urlBusy(true, 'Google braucht gerade länger als sonst …');
           if (s === 'try') urlBusy(true, `Google ist ausgelastet – Versuch mit ${model.replace('gemini-', 'Gemini ')}${n > 1 ? ` (Runde ${n}/${of})` : ''} …`);
           if (s === 'wait') urlBusy(true, `Alle Gemini-Modelle sind gerade ausgelastet. Neuer Anlauf in ${Math.round(ms / 1000)} Sekunden (Runde ${n}/${of}) …`);
         }

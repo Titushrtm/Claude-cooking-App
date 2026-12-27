@@ -39,7 +39,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Der Cache-Name des Service Workers hängt an der Version. Ohne neue Version bekommen Geräte das Update nicht.
 - Auto-Update: Die App prüft beim Start, bei Rückkehr in den Vordergrund und alle 30 Minuten, ob es eine neue Version gibt.
   Ist ein Fenster offen (`busy()`), wartet sie und zeigt einen Hinweis.
-- **Aktuelle Version: 3.17** (siehe Chronik).
+- **Aktuelle Version: 3.18** (siehe Chronik).
 
 ## Technik in Kürze
 - Reine **PWA** ohne Build-Schritt: HTML/CSS/JavaScript, keine Frameworks. Keine native App, weil der Nutzer keinen Mac hat.
@@ -97,6 +97,8 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Die Modelle holt `GET /v1beta/models` (bis zu 6 Flash- und Flash-Lite-Modelle, 1 Tag zwischengespeichert). Bei 503 (Überlastung) wechselt die App
   sofort zum nächsten Modell, insgesamt 3 Runden mit Pausen von 6 bzw. 15 s. Die Fehlermeldung zeigt, was jedes Modell geantwortet hat.
 - Bekannt: Googles kostenlose Stufe ist öfter überlastet (503). Das liegt an Google, nicht an der App.
+- **Zeitlimit** (seit 3.18): Jede Anfrage bricht nach 60 s (Fotos) bzw. 75 s (Link) ab, dann kommt das nächste Modell. Nach 2 Zeitüberschreitungen
+  gibt die App auf („Google antwortet gerade nicht“). Nach 20 s zeigt sie „Google braucht gerade länger als sonst …“. **Keine geschätzten Zeiten anzeigen** (Wunsch des Nutzers).
 - **Rezept per Link** (seit 3.16): `AI.extractUrl` schickt den Link mit dem Werkzeug `tools: [{ urlContext: {} }]` an `generateContent`,
   Gemini ruft die Seite selbst ab (der Browser darf fremde Seiten wegen CORS nicht laden). `checkUrl` prüft `candidates[0].urlContextMetadata`:
   PAYWALL/UNSAFE bricht sofort ab, ERROR bei 2 Modellen hintereinander auch (Seite sperrt Google). Lehnt ein Modell Werkzeug + JSON-Schema ab,
@@ -181,3 +183,4 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 3.15: Sync-Anzeige blieb seit 3.12 auf „Verbinde“ stehen (falsches `else` in `onData`), behoben. Verbindung wird bei Rückkehr in die App erneuert, auch nach gescheitertem Start.
 - 3.16: Rezept per Link übernehmen (Gemini ruft die Seite über URL-Kontext ab). Foto- und Link-Import teilen sich den Ablauf `run()` in ai.js.
 - 3.17: Zeitschätzungen („das dauert meist …“) aus den Hinweisen beim KI-Import entfernt (Wunsch des Nutzers: keine Dauer anzeigen).
+- 3.18: Zeitlimit pro KI-Anfrage (vorher konnte der Link-Import minutenlang hängen), Hinweis bei langer Wartezeit.
