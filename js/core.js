@@ -147,7 +147,7 @@
     for (const line of recipe.ings) {
       if (isHead(line)) continue;
       const r = resolve(line);
-      if (r.cat === MEAT_CAT || /fisch-?s(au|o)(c|ß|ss)e|austerns|gelatine/i.test(line)) { veg = false; vegan = false; }
+      if (r.cat === MEAT_CAT || (/fisch-?s(au|o)(c|ß|ss)e|austerns|gelatine/i.test(line) && !/vegan|vegetar/i.test(line))) { veg = false; vegan = false; }
       if (ANIMAL.has(r.key)) vegan = false;
     }
     return { veg, vegan };

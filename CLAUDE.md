@@ -36,7 +36,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Der Cache-Name des Service Workers hängt an der Version. Ohne neue Version bekommen Geräte das Update nicht.
 - Auto-Update: Die App prüft beim Start, bei Rückkehr in den Vordergrund und alle 30 Minuten, ob es eine neue Version gibt.
   Ist ein Fenster offen (`busy()`), wartet sie und zeigt einen Hinweis.
-- **Aktuelle Version: 3.11** (siehe Chronik).
+- **Aktuelle Version: 3.12** (siehe Chronik).
 
 ## Technik in Kürze
 - Reine **PWA** ohne Build-Schritt: HTML/CSS/JavaScript, keine Frameworks. Keine native App, weil der Nutzer keinen Mac hat.
@@ -47,9 +47,12 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
   - `js/core.js`: Zutaten erkennen (`resolve`), Abgleich mit dem Vorrat (`match`), Mengen umrechnen,
     Text-Import (`parseRecipeText`), Zeitangaben finden (`findDurations`), `isHead` für Zwischenüberschriften.
   - `js/catalog.js`: Zutatenkatalog nach Kategorien mit Synonymen, Format `'Name|synonym,synonym'`.
-  - `js/recipes-family.js`: **Familienrezeptbuch** (18 Rezepte aus dem Word-Dokument des Nutzers). Format
-    `[Titel, 'Familienrezeptbuch', Minuten|null, Portionen|null, [Zutaten], [Schritte], Beschreibung]`.
+  - `js/recipes-family.js` (18 Rezepte aus dem Word-Dokument „Familienrezeptbuch“) und `js/recipes-fotos-1.js`
+    (18 Rezepte von Fotos des Nutzers): **Startrezepte**. Format `[Titel, _, Minuten|null, Portionen|null, [Zutaten], [Schritte], Hinweis]`.
     Zutatenzeilen mit Doppelpunkt am Ende (z. B. `Für die Sauce:`) sind Zwischenüberschriften.
+    Sie werden **einmalig** als normale Rezepte in `own` übernommen (`SEEDS` und `seedRecipes()` in app.js, Merker `localStorage 'wkich.seeded'`).
+    Neue Rezepte von Fotos kommen in eine **neue** Datei/Charge (z. B. `fotos-2`, ID-Präfix wählen) und werden in `SEEDS` ergänzt.
+    Bestehende Chargen nie nachträglich ändern, denn Geräte, die sie schon übernommen haben, bekommen die Änderung nicht.
   - `js/ai.js`: Rezept aus Fotos per **Google Gemini** (siehe unten).
   - `js/sync.js` und `js/sync-config.js`: Synchronisierung über **Firebase** (siehe unten).
   - `js/images.js`: von `tools/build-images.py` erzeugt, listet `img/r/<slug>.webp`. Zurzeit nur `spaghetti-carbonara`.
@@ -58,17 +61,24 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
     enthalten, ebenso `APP_FILES` in `app.js`. Die Firebase-Bibliothek von gstatic wird in einem eigenen Cache gehalten.
   - `firestore.rules`: Schutzregeln (Kopie dessen, was in der Firebase-Konsole eingetragen ist).
   - `tools/layout-audit.js`: der Layout-Prüfer.
-- Zustand: `localStorage 'wkich.v2'`. Felder: `pantry, own, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits`.
+- Zustand: `localStorage 'wkich.v2'`. Felder: `pantry, own, cats, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits` (`edits` ist veraltet und leer).
   Fotos liegen in IndexedDB `wkich` / Store `photos`, Schlüssel ist die Rezept-ID.
 - Weitere Schlüssel: `wkich.gemini` (Schlüssel, nur auf dem Gerät), `wkich.gemini.models`, `wkich.sync` (Sync-Code und Abgleich-Stand),
-  `wkich.ver`. Nur für Tests: `wkich.sync.cfg`, `wkich.sync.emu`.
+  `wkich.ver`, `wkich.seeded`. Nur für Tests: `wkich.sync.cfg`, `wkich.sync.emu`.
+- **Alle Rezepte sind gleichwertig** und liegen in `own`. Es gibt keine eingebaute Sammlung und kein „Zurücksetzen“ mehr (seit 3.12).
+- **Kategorien** legt der Nutzer selbst an: `cats = [{id, name}]` in Reihenfolge, die Rezepte tragen `r.cats = [ids]` (mehrere möglich).
+  - Rezepte-Tab: Kacheln je Kategorie mit Vorschaubildern, darunter „Alle Rezepte“ und „Ohne Kategorie“.
+  - Antippen öffnet die Kategorie-Seite (`#catpage`).
+  - Verwalten (umbenennen, Reihenfolge, löschen): Fenster „Kategorien“.
+  - Zuordnen geht an drei Stellen: im Editor (Chips), schnell auf der Rezeptseite (Chips unter dem Bild) und als Mehrfachauswahl auf der Kategorie-Seite.
+  - Beim Löschen einer Kategorie bleiben die Rezepte erhalten.
+  - Auf „Heute“ und im Wochenplan spielen Kategorien bewusst keine Rolle (Wunsch des Nutzers).
 - Rezept-IDs:
-  - `f-<slug>` sind die Familienrezepte.
-  - `u…` sind eigene Rezepte.
+  - `f-<slug>` sind die Familienrezepte, `p-<slug>` die Rezepte von Fotos (Charge `fotos-1`).
+  - `u…` sind selbst angelegte Rezepte.
   - `u-c-<slug>` sind frühere Sammlungsrezepte, die der Nutzer bearbeitet hatte und die beim Entfernen der Sammlung zu eigenen wurden.
   - `c-…` gibt es nicht mehr. `dropOldCollection()` räumt alte Verweise darauf auf.
-- **Familienrezepte direkt bearbeiten:** Änderungen liegen in `edits[id]` über dem Original. „Auf Original zurücksetzen“
-  löscht sie. Eigene Rezepte mit Kategorie „Familienrezeptbuch“ erscheinen ebenfalls in diesem Abschnitt.
+- Bilder: eigenes Foto (`r.photo`, IndexedDB), sonst Zeichnung (`r.sketch` = Dateiname in `img/r/`), sonst Anfangsbuchstabe.
 - Grundzutaten (Salz, Pfeffer, Öl, Wasser) gelten immer als vorhanden. Fehlende Gewürze zählen nicht als „fehlt“,
   werden aber angezeigt. Vorschläge zeigen Rezepte mit höchstens 2 fehlenden Zutaten, die einfachsten zuerst.
 
@@ -89,7 +99,10 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Daten: `sync/{CODE}/data/{bereich}` mit dem Feld `e: {id: {v: JSON-Text|null, t: ms}}`. Jeder Eintrag wird einzeln abgeglichen,
   die letzte Änderung gewinnt, Löschungen bleiben als `v: null` stehen. Fotos liegen verkleinert unter `sync/{CODE}/photos/{rezeptId}`
   (`d`: Daten-URL, max. ca. 900 KB). Für Cloud Storage bräuchte man die Bezahlstufe.
-- Bereiche (`SYNC_AREAS` in app.js): pantry, soon, fav, shop, plan, own, shopFreq, hist, edits, settings(planServ).
+- Bereiche (`SYNC_AREAS` in app.js): pantry, soon, fav, shop, plan, own, cats, shopFreq, hist, edits (veraltet), settings(planServ).
+- Startrezepte und Sync: Mit Verbindung werden sie erst nach dem ersten Server-Abgleich übernommen (`Sync.whenSynced`).
+  Was schon einmal gelöscht wurde, wird übersprungen (`Sync.isGone`). Gesendet wird mit Zeitstempel 1 (`Sync.seeded`), damit jede echte Änderung gewinnt.
+  Unveränderte Startrezepte zählen beim Beitreten nicht als eigene Daten, ein frisches Gerät wird also nicht nach Ersetzen/Zusammenführen gefragt.
   Nicht synchronisiert werden Timer, zugeklappte Kategorien und der Gemini-Schlüssel.
 - Beim Beitreten (`st.first`) wird zuerst der Server-Stand übernommen und erst danach gesendet. Modi: ersetzen oder zusammenführen.
 - Regeln: Lesen und Schreiben ist nur unter `sync/{code}/(data|photos)/{id}` erlaubt, mit Code-Länge ≥ 32. Auflisten und Abfragen über alle Codes sind verboten.
@@ -124,7 +137,9 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Bei der Synchronisierung gewinnt die letzte Änderung, wenn derselbe Eintrag auf zwei Geräten gleichzeitig geändert wird.
 
 ## Offene Ideen (vom Nutzer noch nicht beauftragt)
-- Skizzen für die Familienrezepte, die noch den Anfangsbuchstaben zeigen.
+- Skizzen für die Rezepte, die noch den Anfangsbuchstaben zeigen.
+- Handschriftlicher Zettel „Eiersalat“ (Video vom 27.12.) war nicht lesbar und wurde weggelassen, der Nutzer trägt ihn selbst ein.
+- „Klassische Pfannkuchen“ (Familienrezeptbuch) endet mitten in der Zubereitung. Das vollständige Grundrezept steht jetzt als „Pfannkuchen (Grundrezept)“ in der App.
 - Ersatz-Zutaten, „Plan mir die Woche“, Einkaufsliste teilen, feste Lieblingsartikel, Rückgängig-Knopf, „Überrasch mich“, Rezept per Link teilen.
 - Abgelehnt: Ein Installations-Hinweis in der App. Der Nutzer will keinen.
 
@@ -139,3 +154,4 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 3.11: Die 150 mitgelieferten Rezepte entfernt, nur das Familienrezeptbuch bleibt. Bearbeitete Sammlungsrezepte wurden zu eigenen. Die Timer-Anzeige verdeckt keine Knöpfe mehr.
 - Außerhalb der App: QR-Zettel zum Ausdrucken ohne Spoiler (ohne App-Namen oder Adresse), schwarz-weiß, A4 mit Schnittlinie.
 - 27.12.2026: CLAUDE.md als gemeinsames Gedächtnis angelegt, `tools/layout-audit.js` ins Repository aufgenommen.
+- 3.12: Eigene Kategorien (mehrere pro Rezept, Kacheln mit Vorschau, Verwalten, Mehrfach-Zuordnung). „Eigene Rezepte“ und „Familienrezeptbuch“ sind als Kategorien entfallen, alle Rezepte sind gleich. 18 Rezepte von Fotos übernommen (`recipes-fotos-1.js`), Katalog um Kalbfleisch, Sardinen, Wermut, Marsala, Zitronengras u. a. ergänzt.

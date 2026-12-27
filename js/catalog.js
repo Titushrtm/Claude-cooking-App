@@ -62,7 +62,7 @@ window.CATALOG = {
     'Datteln|dattel'
   ],
   'Fleisch & Fisch': [
-    'Hähnchen|hähnchenbrust,hähnchenschenkel,hühnchen,hähnchenkeule,hähnchenfilet,huhn,poulet,geflügel,hühnerbrust,hühnerbrustfilet,hähnchenfleisch,hühnerfleisch,brathähnchen,brathendl,hendl',
+    'Hähnchen|hähnchenbrust,hähnchenschenkel,hühnchen,hähnchenkeule,hähnchenfilet,huhn,poulet,geflügel,hühnerbrust,hühnerbrustfilet,hähnchenfleisch,hühnerfleisch,brathähnchen,brathendl,hendl,poularde,suppenhuhn,grillhähnchen',
     'Leberkäse|fleischkäse',
     'Putenfleisch|pute,putenbrust,putenschnitzel',
     'Hackfleisch|hack,rinderhack,gemischtes hack',
@@ -74,13 +74,15 @@ window.CATALOG = {
     'Lachs|lachsfilet,räucherlachs',
     'Thunfisch|thunfischdose',
     'Garnelen|garnele,shrimps,scampi,krabben',
-    'Fischfilet|seelachs,kabeljau,dorsch,pangasius,rotbarsch,weißfisch,forelle',
+    'Fischfilet|seelachs,kabeljau,dorsch,pangasius,rotbarsch,weißfisch,forelle,seeteufel,zander,dorade',
+    'Sardinen|sardine',
+    'Kalbfleisch|kalbsschnitzel,kalbsfilet,kalbsbraten,kalb',
     'Lammfleisch|lamm,lammkotelett,lammhack'
   ],
   'Milchprodukte & Eier': [
     'Eier|ei,eigelb,eiweiß,eiern',
     'Milch|vollmilch,haferdrink,hafermilch,buttermilch',
-    'Butter|butterschmalz',
+    'Butter|butterschmalz,ghee',
     'Sahne|schlagsahne,kochsahne,cremefine',
     'Schmand|saure sahne,crème fraîche,creme fraiche,sauerrahm',
     'Joghurt|naturjoghurt,griechischer joghurt,jogurt,skyr',
@@ -92,7 +94,8 @@ window.CATALOG = {
     'Mozzarella',
     'Feta|schafskäse,hirtenkäse',
     'Halloumi|grillkäse',
-    'Kokosmilch|kokosnussmilch'
+    'Kokosmilch|kokosnussmilch',
+    'Kokoswasser|aloe-vera-saft'
   ],
   'Nudeln, Reis & Getreide': [
     'Nudeln|spaghetti,penne,pasta,fusilli,tagliatelle,makkaroni,farfalle,rigatoni,linguine,bandnudeln,hörnchennudeln,spirelli,eiernudeln,suppennudeln,orzo',
@@ -120,9 +123,9 @@ window.CATALOG = {
     'Kidneybohnen|kidney',
     'Weiße Bohnen|cannellini,weiße riesenbohnen',
     'Schwarze Bohnen',
-    'Dosentomaten|gehackte tomaten,stückige tomaten,passierte tomaten,passata,tomaten aus der dose,pizzatomaten,geschälte tomaten',
+    'Dosentomaten|gehackte tomaten,stückige tomaten,passierte tomaten,passata,tomatenpüree,tomaten aus der dose,pizzatomaten,geschälte tomaten',
     'Tomatenmark',
-    'Brühe|gemüsebrühe,hühnerbrühe,hähnchenbrühe,rinderbrühe,fond,bouillon,brühwürfel',
+    'Brühe|gemüsebrühe,hühnerbrühe,hähnchenbrühe,rinderbrühe,fond,bouillon,brühwürfel,kalbsfond,geflügelfond,gewürzbrühe',
     'Tofu|räuchertofu',
     'Erdnussbutter|erdnussmus',
     'Pesto'
@@ -132,7 +135,7 @@ window.CATALOG = {
     'Essig|weißweinessig,balsamico,apfelessig,rotweinessig,reisessig,kräuteressig',
     'Senf|dijon,dijonsenf',
     'Honig',
-    'Ketchup',
+    'Ketchup|tomatenketchup',
     'Mayonnaise|mayo,remoulade',
     'Zucker|rohrzucker,puderzucker,brauner zucker,vanillezucker,gelierzucker',
     'Ahornsirup|agavendicksaft,sirup',
@@ -144,6 +147,9 @@ window.CATALOG = {
     'Sesam|sesamöl',
     'Weißwein|weisswein',
     'Rotwein',
+    'Wermut|vermouth',
+    'Marsala',
+    'Schwarze Bohnensauce|bohnensauce,black bean sauce',
     'Currypaste|rote currypaste,grüne currypaste',
     'Worcestersauce|worcestershiresauce',
     'Fischsauce|fischsoße,fischsosse',
@@ -158,6 +164,7 @@ window.CATALOG = {
     'Schnittlauch',
     'Basilikum',
     'Koriander|koriandergrün',
+    'Zitronengras',
     'Dill',
     'Thymian',
     'Rosmarin',

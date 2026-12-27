@@ -50,7 +50,7 @@ function check() {
     return hasBg || hasBorder || hasShadow;
   };
   const open = (id) => { const e = document.getElementById(id); return e && !e.hidden ? e : null; };
-  const root = open('ring') || (open('actions') && document.getElementById('actions-panel')) || (open('sheet') && document.getElementById('sheet-panel')) || open('cookmode') || open('detail') || document.getElementById('main');
+  const root = open('ring') || (open('actions') && document.getElementById('actions-panel')) || (open('sheet') && document.getElementById('sheet-panel')) || open('cookmode') || open('detail') || open('catpage') || document.getElementById('main');
   const all = [...root.querySelectorAll('*')].filter((e) => !(e instanceof SVGElement) && !['SCRIPT', 'STYLE'].includes(e.tagName) && !e.closest('#toast') && vis(e));
   // horizontaler Überlauf
   if (document.documentElement.scrollWidth > W + 1) issues.push(`Seite läuft waagerecht über (${document.documentElement.scrollWidth}px)`);
@@ -97,6 +97,7 @@ function check() {
     // Zeilen derselben Gruppe liegen absichtlich direkt untereinander
     if (a.e.parentElement === b.e.parentElement && a.e.classList.contains('row') && b.e.classList.contains('row')) continue;
     if (a.e.parentElement === b.e.parentElement && a.e.parentElement.matches('.seg, .stepper, .tabbar, .segmented')) continue;
+    if (a.e.closest('.ct-pics') && a.e.closest('.ct-pics') === b.e.closest('.ct-pics')) continue; // Bild-Mosaik in Kategorie-Kacheln
     if (a.e.closest('.group') && a.e.closest('.group') === b.e.closest('.group') && (a.e.closest('.row') || b.e.closest('.row'))) { /* innerhalb einer Zeile prüfen */ if (a.e.closest('.row') !== b.e.closest('.row')) continue; }
     const hOv = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
     const vOv = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
@@ -183,15 +184,26 @@ function check() {
     await tab('v-recipes'); await shot('recipes'); await p.evaluate(() => scrollTo(0, 900)); await shot('recipes-scrolled');
     await p.evaluate(() => scrollTo(0, 0)); await p.click('#recipe-filter [data-f="veg"]'); await shot('recipes-filter'); await p.click('#recipe-filter [data-f="veg"]');
     await p.fill('#recipe-search', 'nudel'); await shot('recipes-search'); await p.fill('#recipe-search', ''); await p.waitForTimeout(200);
+    // Eigene Kategorien: anlegen, Seite, Rezepte zuordnen, verwalten
+    await p.click('[data-catnew]'); await shot('cat-name'); await p.fill('#nm-in', 'Pasta'); await p.click('[data-nm="save"]'); await p.waitForTimeout(300);
+    await p.click('[data-catnew]'); await p.fill('#nm-in', 'Schnelle Gerichte für den Feierabend'); await p.click('[data-nm="save"]'); await p.waitForTimeout(300);
+    await p.click('.ctile[data-cat] >> nth=0'); await shot('catpage-empty');
+    await p.click('#catpage [data-catadd]'); await p.fill('#ca-q', 'spaghetti'); await p.waitForTimeout(300);
+    for (let i = 0, n = await p.locator('.ca-row').count(); i < n; i++) await p.click(`.ca-row >> nth=${i}`);
+    await p.fill('#ca-q', ''); await shot('cat-add'); await p.click('[data-ca="save"]'); await p.waitForTimeout(400);
+    await shot('catpage'); await p.click('#catpage [data-catmenu]'); await shot('catpage-menu'); await close();
+    await p.click('#catpage [data-back]'); await p.waitForTimeout(300); await shot('recipes-cats');
+    await p.click('[data-catmanage]'); await shot('cat-manage'); await p.click('[data-cm2="close"]'); await p.waitForTimeout(300);
     await p.click('#btn-add'); await shot('addmenu'); await close();
     await p.click('#btn-add'); await p.click('#actions-panel .row >> nth=1'); await shot('editor-new'); await scrollSheet(9999); await shot('editor-new-bottom'); await close();
     // Rezeptdetail (Familie mit Zwischenüberschriften)
-    await p.evaluate(() => document.querySelector('[data-open="f-klein-gebratenes-huhn-zigong"]').click()); await shot('detail-family');
+    await p.evaluate(() => (() => { const b = document.createElement('button'); b.dataset.open = 'f-klein-gebratenes-huhn-zigong'; document.body.appendChild(b); b.click(); b.remove(); })()); await shot('detail-family');
     await p.evaluate(() => document.querySelector('#detail').scrollTo(0, 99999)); await shot('detail-family-bottom');
     await ringOff(); await p.click('#detail [data-back]'); await p.waitForTimeout(300);
-    await p.evaluate(() => document.querySelector('[data-open="f-spaghetti-carbonara"]').click()); await shot('detail');
+    await p.evaluate(() => (() => { const b = document.createElement('button'); b.dataset.open = 'f-spaghetti-carbonara'; document.body.appendChild(b); b.click(); b.remove(); })()); await shot('detail');
     await p.evaluate(() => document.querySelector('#detail').scrollTo(0, 700)); await shot('detail-mid');
     await p.evaluate(() => document.querySelector('#detail').scrollTo(0, 99999)); await shot('detail-bottom');
+    await p.click('#detail [data-dcats]'); await shot('cat-picker'); await p.click('[data-cpc-new]'); await shot('cat-picker-new'); await p.click('[data-cp="close"]'); await p.waitForTimeout(300);
     await p.click('#detail [data-menu]'); await shot('detail-menu'); await p.click('#actions-panel .row >> nth=0'); await shot('editor-builtin'); await scrollSheet(9999); await shot('editor-builtin-bottom'); await close();
     const tb = p.locator('#detail .t-btn').first(); if (await tb.count()) { await tb.click(); await shot('detail-timer'); await p.evaluate(() => document.querySelector('#detail').scrollTo(0, 1e6)); await shot('detail-timer-bottom'); }
     await ringOff(); await p.click('#detail [data-cook]'); await shot('cook'); await p.click('[data-cm="timer"]'); await shot('cook-timer-menu'); await close();
@@ -207,7 +219,7 @@ function check() {
     await p.click('#shop-list [data-act="toggle"] >> nth=0').catch(() => {}); await p.click('#shop-list [data-act="toggle"] >> nth=0').catch(() => {}); await p.evaluate(() => scrollTo(0, 99999)); await shot('shop-done');
     // Alle Tabs ganz unten, während ein Timer läuft
     await tab('v-recipes');
-    await p.evaluate(() => document.querySelector('[data-open="f-spaghetti-bolognese-la-mama"]').click()); await p.waitForTimeout(300);
+    await p.evaluate(() => (() => { const b = document.createElement('button'); b.dataset.open = 'f-spaghetti-bolognese-la-mama'; document.body.appendChild(b); b.click(); b.remove(); })()); await p.waitForTimeout(300);
     await p.evaluate(() => { const bs = [...document.querySelectorAll('#detail .t-btn')]; bs.sort((a, b) => b.dataset.timer - a.dataset.timer); bs[0] && bs[0].click(); });
     await p.waitForTimeout(300); await ringOff(); await p.click('#detail [data-back]'); await p.waitForTimeout(300);
     for (const v of ['v-today', 'v-pantry', 'v-recipes', 'v-plan', 'v-shop']) { await ringOff(); await tab(v); await p.evaluate(() => scrollTo(0, 1e6)); await shot(v.slice(2) + '-bottom-timer'); }

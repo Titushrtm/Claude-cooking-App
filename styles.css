@@ -686,3 +686,59 @@ textarea.area.small { min-height: 76px; }
 /* Laufende Timer: unten Platz lassen, damit die schwebende Anzeige keine Knöpfe verdeckt */
 body.has-timers main { padding-bottom: calc(var(--tabbar-h) + 52px + var(--dock-h, 56px) + var(--safe-b)); }
 body.has-timers .page-body { padding-bottom: calc(52px + var(--dock-h, 56px) + var(--safe-b)); }
+
+/* 3.12: Eigene Kategorien */
+#detail { z-index: 52; }
+.ctiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+@media (min-width: 640px) { .ctiles { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; } }
+.ctile { border: 0; background: none; padding: 0; text-align: left; color: inherit; display: flex; flex-direction: column; gap: 2px; transition: transform .15s; min-width: 0; }
+.ctile:active { transform: scale(.97); }
+.ct-pics {
+  display: grid; gap: 3px; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; margin-bottom: 7px;
+  background: var(--card); box-shadow: var(--shadow); grid-template-columns: 1fr; grid-template-rows: 1fr;
+}
+.ct-pics .pic { border-radius: 0; aspect-ratio: auto; height: 100%; width: 100%; min-height: 0; }
+.ct-pics .pic.ph span { font-size: 30px; }
+.ct-pics.n2 { grid-template-columns: 1fr 1fr; }
+.ct-pics.n3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
+.ct-pics.n3 .pic:first-child { grid-row: 1 / 3; }
+.ct-pics.n3 .pic:not(:first-child).ph span, .ct-pics.n2 .pic.ph span { font-size: 22px; }
+.ct-pics.n3 .pic:not(:first-child).ph::after { display: none; }
+.ct-empty, .ctile.add .ct-pics { display: grid; place-items: center; color: var(--label-3); }
+.ct-empty svg { width: 34px; height: 34px; }
+.ctile.add .ct-pics { background: none; box-shadow: none; border: 1.5px dashed var(--sep-strong, rgba(120, 88, 58, .35)); color: var(--tint); }
+.ctile.add .ct-pics svg { width: 30px; height: 30px; }
+.ct-name { font-family: var(--serif); font-weight: 600; font-size: 17px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+.ct-cnt { font-size: 13px; color: var(--label-2); padding: 0 2px; }
+.cp-title { font-family: var(--serif); font-size: 32px; line-height: 1.12; font-weight: 600; margin: 4px 4px 2px; text-wrap: balance; }
+.cp-sub { margin: 0 4px 14px; color: var(--label-2); font-size: 15px; }
+.d-actions.cp-actions { margin: 0 0 20px; }
+/* Kategorien auf der Rezeptseite (antippbar) */
+.d-cats { display: flex; flex-wrap: wrap; gap: 6px; border: 0; background: none; padding: 0; margin: 0 2px 8px; text-align: left; }
+.d-cats span { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--tint); background: var(--tint-soft); padding: 4px 9px; border-radius: 8px; }
+.d-cats span.add { display: inline-flex; align-items: center; gap: 3px; background: none; padding: 4px 0; text-transform: none; letter-spacing: 0; font-size: 14px; }
+.d-cats span.add svg { width: 14px; height: 14px; stroke-width: 2.4; }
+/* Kategorie-Chips im Editor und in der Schnellauswahl */
+.cat-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 4px; }
+.cat-chips .chip { min-height: 36px; }
+.chip.add { display: inline-flex; align-items: center; gap: 4px; }
+.chip.add svg { width: 15px; height: 15px; stroke-width: 2.4; }
+.newcat { margin-top: 12px; }
+.newcat .d-actions { margin-top: 10px; }
+.ca-lead { margin-top: 4px; }
+.ca-search { margin: 8px 0 4px; }
+.ca-row .mark { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; border: 1.5px solid var(--label-3); margin-left: 6px; }
+.ca-row .mark svg { width: 14px; height: 14px; stroke-width: 3; color: #fff; opacity: 0; }
+.ca-row.on .mark { background: var(--tint-fill); border-color: var(--tint-fill); }
+.ca-row.on .mark svg { opacity: 1; }
+/* Kategorien verwalten */
+.cm-row { gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+.cm-name { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 17px; color: var(--label); padding: 8px 0; }
+.cm-cnt { font-size: 14px; color: var(--label-2); min-width: 22px; text-align: right; margin-right: 4px; }
+.cm-btn { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border: 0; border-radius: 10px; background: var(--fill); color: var(--tint); padding: 0; }
+.cm-btn svg { width: 18px; height: 18px; stroke-width: 2.2; }
+.cm-btn:disabled { opacity: .3; }
+.cm-btn.del { color: var(--red); }
+.cm-empty { margin-top: 14px; }
+.ca-row .row-title, .ca-row .row-sub { display: block; }
+.d-cats { padding: 6px 0; margin-top: -6px; margin-bottom: 2px; }

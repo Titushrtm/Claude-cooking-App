@@ -43,7 +43,7 @@
   // Speicher: Zustand in localStorage, Fotos in IndexedDB
   // =====================================================================
   const KEY = 'wkich.v2';
-  let pantry, own, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits;
+  let pantry, own, fav, shop, shopFreq, soon, plan, planServ, hist, folded, timers, edits, cats;
   function load() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(KEY)); } catch { d = null; }
@@ -59,13 +59,14 @@
     hist = d.hist && typeof d.hist === 'object' ? d.hist : {}; // rid -> {log: [ms], rating, note}
     folded = { p: new Set((d.folded || {}).p || []), r: new Set((d.folded || {}).r || []) };
     timers = Array.isArray(d.timers) ? d.timers : [];    // {id, label, end, total, fired}
-    edits = d.edits && typeof d.edits === 'object' ? d.edits : {}; // Änderungen an Sammlungsrezepten: id -> Felder
+    edits = d.edits && typeof d.edits === 'object' ? d.edits : {}; // alt (bis 3.11): Änderungen an eingebauten Rezepten
+    cats = Array.isArray(d.cats) ? d.cats.filter((c) => c && c.id && c.name) : []; // eigene Kategorien {id, name}, in Reihenfolge
   }
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
         v: 2, pantry: [...pantry], own, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist,
-        folded: { p: [...folded.p], r: [...folded.r] }, timers, edits
+        folded: { p: [...folded.p], r: [...folded.r] }, timers, edits, cats
       }));
     } catch (e) { toast('Speichern fehlgeschlagen – Speicher voll?'); }
     if (window.Sync) Sync.changed();
@@ -130,7 +131,7 @@
       if (!id.startsWith('c-')) continue;
       const nid = 'u-' + id;
       if (e && e.title && !own.some((r) => r.id === nid)) {
-        own.unshift({ id: nid, title: String(e.title), cat: OWN_CAT, time: +e.time || null, serv: +e.serv || null,
+        own.unshift({ id: nid, title: String(e.title), cats: [], time: +e.time || null, serv: +e.serv || null,
           ings: Array.isArray(e.ings) ? e.ings : [], steps: Array.isArray(e.steps) ? e.steps : [], desc: String(e.desc || ''), photo: !!e.photo });
         if (e.photo) photoGet(id).then((b) => b && photoPut(nid, b)).then(() => photoDel(id));
       }
@@ -166,41 +167,82 @@
   // =====================================================================
   // Rezepte
   // =====================================================================
-  const FAMILY = 'Familienrezeptbuch';
-  // Original-Rezepte der Sammlung. Änderungen liegen getrennt in `edits` und lassen sich jederzeit zurücksetzen.
-  const BASE = window.RECIPE_DATA.map(([title, cat, time, serv, ings, steps, desc]) => ({ id: (cat === FAMILY ? 'f-' : 'c-') + slug(title), title, cat, time, serv, ings, steps, desc: desc || '', own: false }));
-  const COLL = [];
-  const EDIT_FIELDS = ['title', 'cat', 'time', 'serv', 'ings', 'steps', 'desc', 'photo'];
-  function rebuildColl() {
-    COLL.length = 0;
-    for (const b of BASE) {
-      const e = edits && edits[b.id];
-      COLL.push(e ? { ...b, ...Object.fromEntries(EDIT_FIELDS.filter((k) => k in e).map((k) => [k, e[k]])), id: b.id, own: false, edited: true } : b);
-    }
-  }
-  const CATS = [...new Set(BASE.map((r) => r.cat))];
-  const OWN_CAT = 'Eigene Rezepte';
-  const all = () => [...own.map((r) => ({ ...r, own: true })), ...COLL];
-  const byId = (id) => { const o = own.find((r) => r.id === id); return o ? { ...o, own: true } : COLL.find((r) => r.id === id); };
+  // Alle Rezepte sind gleichwertig und liegen in `own`. Kategorien legt der Nutzer selbst an (`cats`),
+  // ein Rezept kann in mehreren stehen (`r.cats` = Liste von Kategorie-IDs).
+  // Startrezepte (Familienrezeptbuch, Rezepte von Fotos) werden einmalig übernommen, siehe seedRecipes().
+  const SEEDS = [['familie', 'f-', window.RECIPE_DATA || []], ['fotos-1', 'p-', window.RECIPE_DATA_FOTOS1 || []]];
+  const ALL = '__all', NONE = '__none';
+  const all = () => own.map((r) => ({ ...r, own: true }));
+  const byId = (id) => { const o = own.find((r) => r.id === id); return o ? { ...o, own: true } : undefined; };
+  const catName = (id) => (cats.find((c) => c.id === id) || {}).name;
+  const recCats = (r) => (Array.isArray(r.cats) ? r.cats : []).map(catName).filter(Boolean);
+  const inCat = (r, id) => id === ALL || (id === NONE ? !recCats(r).length : (r.cats || []).includes(id));
+  const byTitle = (a, b) => a.title.localeCompare(b.title, 'de');
   const dietCache = new Map();
   const diet = (r) => { const k = r.id + '|' + r.ings.join('|'); if (!dietCache.has(k)) dietCache.set(k, Core.dietOf(r)); return dietCache.get(k); };
-  const metaLine = (r) => [r.time ? r.time + ' Min' : '', r.cat, r.own ? 'Eigenes' : ''].filter(Boolean).join(' · ');
-  // Bilder: Skizze aus der Sammlung, eigenes Foto oder eine Kachel mit Anfangsbuchstabe
+  const metaLine = (r) => [r.time ? r.time + ' Min' : '', recCats(r).slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+  // Bilder: eigenes Foto, gezeichnete Skizze (img/r/<sketch>.webp) oder eine Kachel mit Anfangsbuchstabe
   const IMGS = new Set(window.RECIPE_IMAGES || []);
-  const CAT_HUE = { 'Familienrezeptbuch': 24, 'Pasta': 28, 'Hausmannskost': 18, 'Asiatisch': 4, 'Mediterran': 45, 'Suppen & Eintöpfe': 32, 'Salate & Bowls': 80, 'Vegetarisch': 95, 'Frühstück': 40, 'Snacks': 12, 'Süßes & Backen': 345 };
+  const HUES = [14, 20, 26, 32, 38, 44];
+  const hueOf = (t) => { let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
+  const hasPic = (r) => !!(r.photo || (r.sketch && IMGS.has(r.sketch)));
   function pic(r, cls = '') {
     if (r.photo) return `<span class="pic photo ${cls}"><img data-photo="${esc(r.id)}" alt=""></span>`;
-    const s = !r.own && r.id.slice(2);
-    if (s && IMGS.has(s)) return `<span class="pic ${cls}"><img class="sk" src="img/r/${s}.webp" alt="" loading="lazy" decoding="async"></span>`;
-    const h = CAT_HUE[r.cat] ?? 22;
-    return `<span class="pic ph ${cls}" style="--h:${h}"><span>${esc((r.title || '?').trim().charAt(0).toUpperCase())}</span></span>`;
+    if (r.sketch && IMGS.has(r.sketch)) return `<span class="pic ${cls}"><img class="sk" src="img/r/${esc(r.sketch)}.webp" alt="" loading="lazy" decoding="async"></span>`;
+    return `<span class="pic ph ${cls}" style="--h:${hueOf(r.title)}"><span>${esc((r.title || '?').trim().charAt(0).toUpperCase())}</span></span>`;
   }
+
+  // Startrezepte einmalig übernehmen. Mit Synchronisierung erst nach dem ersten Abgleich mit dem Server,
+  // damit ein auf einem anderen Gerät gelöschtes Rezept nicht zurückkommt.
+  const SEEDED_KEY = 'wkich.seeded';
+  function seedRecipes() {
+    let done; try { done = JSON.parse(localStorage.getItem(SEEDED_KEY)) || []; } catch { done = []; }
+    const added = [];
+    for (const [batch, prefix, data] of SEEDS) {
+      if (done.includes(batch)) continue;
+      for (const [title, , time, serv, ings, steps, desc] of data) {
+        const id = prefix + slug(title);
+        if (own.some((r) => r.id === id) || Sync.isGone('own', id)) continue;
+        const e = edits[id] || {}; // frühere Änderungen am Familienrezept übernehmen
+        const s = slug(title);
+        own.push({
+          id, title: e.title || title, cats: [], time: 'time' in e ? e.time : time, serv: 'serv' in e ? e.serv : serv,
+          ings: Array.isArray(e.ings) ? e.ings : ings, steps: Array.isArray(e.steps) ? e.steps : steps,
+          desc: 'desc' in e ? e.desc : (desc || ''), photo: !!e.photo, ...(IMGS.has(s) ? { sketch: s } : {})
+        });
+        added.push(id);
+      }
+      done.push(batch);
+    }
+    try { localStorage.setItem(SEEDED_KEY, JSON.stringify(done)); } catch { /* voll */ }
+    let changed = !!added.length;
+    for (const id of Object.keys(edits)) if (id.startsWith('f-') && own.some((r) => r.id === id)) { delete edits[id]; changed = true; }
+    if (changed) { save(); Sync.seeded('own', added); }
+    return changed;
+  }
+
+  // ----- Kategorien -----
+  function addCat(name) { const id = 'k' + uid(); cats.push({ id, name }); save(); return id; }
+  function renameCat(id, name) { const c = cats.find((x) => x.id === id); if (c) { c.name = name; save(); } }
+  function removeCat(id) {
+    cats = cats.filter((c) => c.id !== id);
+    own = own.map((r) => ((r.cats || []).includes(id) ? { ...r, cats: r.cats.filter((x) => x !== id) } : r));
+    save();
+  }
+  function moveCat(id, dir) {
+    const i = cats.findIndex((c) => c.id === id), j = i + dir;
+    if (i < 0 || j < 0 || j >= cats.length) return;
+    [cats[i], cats[j]] = [cats[j], cats[i]]; save();
+  }
+  function setRecipeCats(rid, ids) { own = own.map((r) => (r.id === rid ? { ...r, cats: ids } : r)); save(); }
+  const catTaken = (name, except) => cats.some((c) => c.id !== except && norm(c.name) === norm(name));
+
   // Eigene Fotos liegen in IndexedDB und werden nachgeladen, sobald sie im Dokument auftauchen.
   const fillPhotos = () => $$('img[data-photo]:not([src])').forEach((img) => photoUrl(img.dataset.photo).then((u) => { if (u) img.src = u; else img.closest('.pic').classList.add('ph'); }));
   new MutationObserver(() => { cancelAnimationFrame(fillPhotos.f); fillPhotos.f = requestAnimationFrame(fillPhotos); }).observe(document.body, { childList: true, subtree: true });
 
   const searchText = new Map();
-  const haystack = (r) => { const k = r.id + r.title + r.ings.length; if (!searchText.has(k)) searchText.set(k, norm(r.title + ' ' + r.cat + ' ' + r.ings.map((l) => Core.resolve(l).key).join(' ') + ' ' + r.ings.join(' '))); return searchText.get(k); };
+  const haystack = (r) => { const cn = recCats(r).join(' '); const k = r.id + r.title + r.ings.length + cn; if (!searchText.has(k)) searchText.set(k, norm(r.title + ' ' + cn + ' ' + r.ings.map((l) => Core.resolve(l).key).join(' ') + ' ' + r.ings.join(' '))); return searchText.get(k); };
 
   // =====================================================================
   // Navigation: Tabs, Kopfzeile, Overlays mit Zurück-Geste
@@ -421,9 +463,9 @@
   // =====================================================================
   // Vorschläge
   // =====================================================================
-  const ideaFilter = { veg: false, quick: false, fav: false, own: false };
+  const ideaFilter = { veg: false, quick: false, fav: false };
   const ideaLimit = { 0: 6, 1: 6, 2: 6 };
-  const FILTERS = [['veg', 'Vegetarisch'], ['quick', 'Bis 30 Min'], ['fav', 'Favoriten'], ['own', 'Meine Rezepte']];
+  const FILTERS = [['veg', 'Vegetarisch'], ['quick', 'Bis 30 Min'], ['fav', 'Favoriten']];
 
   function passes(r, f) {
     if (f.veg && !diet(r).veg) return false;
@@ -463,7 +505,7 @@
       else if (m.missing.length) note = `<span class="c-note">Fehlt: ${esc(m.missing.map((i) => i.key).join(', '))}</span>`;
     }
     const h = hist[r.id];
-    const meta = [r.time ? r.time + ' Min' : '', h && h.rating ? `<span class="stars">${stars(h.rating)}</span>` : '', r.own ? 'Eigenes' : ''].filter(Boolean).join(' · ');
+    const meta = [r.time ? r.time + ' Min' : '', h && h.rating ? `<span class="stars">${stars(h.rating)}</span>` : ''].filter(Boolean).join(' · ');
     return `<button class="card" data-open="${esc(r.id)}">
       <span class="c-pic">${pic(r)}${badge}${fav.has(r.id) ? `<svg class="c-fav"><use href="#i-heart"/></svg>` : ''}</span>
       <span class="c-title">${esc(r.title)}</span>
@@ -498,13 +540,13 @@
     if (open) return { r: open, label: 'Heute geplant', m: pantry.size ? withSoon(Core.match(open, pantry)) : null };
     if (ideas.length) {
       const soonFirst = ideas.filter((m) => m.soonUsed.length && !m.missing.length);
-      const hasPic = (m) => m.recipe.photo || (!m.recipe.own && IMGS.has(m.recipe.id.slice(2)));
-      const prefer = (list) => { const w = list.filter(hasPic); return w.length ? w : list; };
+      const prefer = (list) => { const w = list.filter((m) => hasPic(m.recipe)); return w.length ? w : list; };
       const ready = prefer(ideas.filter((m) => !m.missing.length));
       const best = prefer(soonFirst)[0] || ready[dayHash() % Math.max(1, Math.min(5, ready.length))] || prefer(ideas)[0];
       return { r: best.recipe, label: best.soonUsed.length ? 'Verbraucht, was weg muss' : best.missing.length ? 'Fast alles da' : 'Kannst du jetzt kochen', m: best };
     }
     const list = all();
+    if (!list.length) return { r: null, label: '', m: null };
     const r = list[dayHash() % list.length];
     return { r, label: 'Rezept des Tages', m: null };
   }
@@ -525,16 +567,16 @@
         <div class="t-date">${DAYS[now.getDay()]}, ${now.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</div>
         <h1 class="large-title t-greet">${greeting()}</h1>
       </header>
-      <button class="t-hero" data-open="${esc(r.id)}">
+      ${r ? `<button class="t-hero" data-open="${esc(r.id)}">
         <span class="t-hero-pic">${pic(r)}</span>
         <span class="t-hero-body">
           <span class="eyebrow">${esc(pick.label)}</span>
           <span class="t-hero-title">${esc(r.title)}</span>
-          <span class="t-hero-meta">${[r.time ? `${icon('clock')}${r.time} Min` : '', esc(r.cat)].filter(Boolean).join('<i>·</i>')}</span>
+          <span class="t-hero-meta">${[r.time ? `${icon('clock')}${r.time} Min` : '', esc(recCats(r).join(', '))].filter(Boolean).join('<i>·</i>')}</span>
           ${status ? `<span class="t-hero-status">${status}</span>` : ''}
           ${m && m.missing.length ? `<span class="t-hero-miss">Fehlt: ${esc(m.missing.map((i) => i.key).join(', '))}</span>` : ''}
         </span>
-      </button>
+      </button>` : `<div class="cta"><div class="cta-txt"><strong>Noch keine Rezepte</strong>Trage dein erstes Rezept ein oder übernimm es per Foto.</div><button class="btn" data-add-recipe>${icon('plus')}Rezept hinzufügen</button></div>`}
       <div class="tiles">
         <button class="tile" data-goto="v-pantry">${icon('jar')}<b>${pantry.size}</b><span>${pantry.size === 1 ? 'Zutat' : 'Zutaten'} im Vorrat</span></button>
         <button class="tile" data-goto="v-plan">${icon('cal')}<b>${upcoming.length}</b><span>diese Woche geplant</span></button>
@@ -545,7 +587,7 @@
       html += `<h2 class="sec soon-head"><span>${icon('hourglass')}Muss bald weg</span><button data-goto="v-pantry">Bearbeiten</button></h2>
         <div class="soon-chips">${[...soon].map((k) => `<span class="chip on soon">${esc(k)}</span>`).join('')}</div>`;
     }
-    const later = upcoming.filter((x) => x.p.date > todayIso || x.r.id !== r.id).slice(0, 4);
+    const later = upcoming.filter((x) => x.p.date > todayIso || !r || x.r.id !== r.id).slice(0, 4);
     if (later.length) {
       html += `<h2 class="sec"><span>Als Nächstes geplant</span><button data-goto="v-plan">Woche</button></h2>
         <div class="group">${later.map(({ p, r: x }) => `<button class="row rrow" data-open="${esc(x.id)}">${pic(x, 'thumb')}<div class="row-main"><div class="row-title">${esc(x.title)}</div><div class="row-sub">${dayLabel(fromIso(p.date))}${x.time ? ' · ' + x.time + ' Min' : ''}</div></div>${icon('chev', 'chev')}</button>`).join('')}</div>`;
@@ -559,14 +601,14 @@
     const el = $('#ideas'); if (!el || view !== 'v-today') return;
     if (!pantry.size) {
       $('#ideas-filter').innerHTML = '';
-      const browse = all();
+      const browse = all().sort((a, b) => hasPic(b) - hasPic(a));
       const start = dayHash() % Math.max(1, browse.length);
       const six = [...browse.slice(start), ...browse.slice(0, start)].slice(0, 6);
       el.innerHTML = `<div class="cta">
           <div class="cta-txt"><strong>Was hast du zu Hause?</strong>Wähle deine Zutaten aus, dann zeigt dir die App, was du daraus kochen kannst.</div>
           <button class="btn" data-goto="v-pantry">${icon('jar')}Vorrat auswählen</button>
         </div>
-        <h2 class="sec"><span>Zum Stöbern</span><button data-goto="v-recipes">Alle Rezepte</button></h2>${cards(six.map((r) => card(r)))}`;
+        ${six.length ? `<h2 class="sec"><span>Zum Stöbern</span><button data-goto="v-recipes">Alle Rezepte</button></h2>${cards(six.map((r) => card(r)))}` : ''}`;
       return;
     }
     $('#ideas-filter').innerHTML = FILTERS.map(([k, l]) => `<button class="chip ${ideaFilter[k] ? 'on' : ''}" data-f="${k}">${l}</button>`).join('');
@@ -593,6 +635,7 @@
     el.innerHTML = html + '<p class="group-foot">Kräuter und Gewürze zählen nicht als fehlend – sie stehen aber im Rezept.</p>';
   }
   $('#today').addEventListener('click', (e) => {
+    if (e.target.closest('[data-add-recipe]')) return addMenu();
     const f = e.target.closest('#ideas-filter [data-f]'); if (f) { ideaFilter[f.dataset.f] = !ideaFilter[f.dataset.f]; renderIdeas(); return; }
     const more = e.target.closest('[data-more]'); if (more) { ideaLimit[more.dataset.more] += 12; renderIdeas(); }
   });
@@ -601,54 +644,297 @@
   // Rezeptliste
   // =====================================================================
   let recipeQuery = '';
-  const recFilter = { fav: false, own: false, veg: false, vegan: false, quick: false, cooked: false, cat: null };
-  const REC_TOGGLES = [['fav', 'Favoriten'], ['own', 'Meine Rezepte'], ['cooked', 'Schon gekocht'], ['veg', 'Vegetarisch'], ['vegan', 'Vegan'], ['quick', 'Bis 30 Min']];
+  const recFilter = { fav: false, veg: false, vegan: false, quick: false, cooked: false };
+  const REC_TOGGLES = [['fav', 'Favoriten'], ['cooked', 'Schon gekocht'], ['veg', 'Vegetarisch'], ['vegan', 'Vegan'], ['quick', 'Bis 30 Min']];
+  const nRez = (n) => `${n} ${n === 1 ? 'Rezept' : 'Rezepte'}`;
+  // Bilder zuerst, dann alphabetisch – für die Vorschau in den Kacheln
+  const picFirst = (list) => [...list].sort((a, b) => hasPic(b) - hasPic(a) || byTitle(a, b));
 
-  function recipeSections(list = all()) {
-    const sections = [];
-    const ownHere = list.filter((r) => r.own && !CATS.includes(r.cat));
-    if (ownHere.length) sections.push([OWN_CAT, ownHere]);
-    for (const c of CATS) sections.push([c, list.filter((r) => r.cat === c)]);
-    return sections;
+  // Kachel einer Kategorie mit Vorschau der ersten Rezepte (wie ein kleines Album)
+  function catTile(id, name, list, extra = '') {
+    const pics = picFirst(list).slice(0, 3);
+    return `<button class="ctile ${extra}" data-cat="${esc(id)}">
+      <span class="ct-pics n${pics.length}">${pics.length ? pics.map((r) => pic(r)).join('') : `<span class="ct-empty">${icon('book')}</span>`}</span>
+      <span class="ct-name">${esc(name)}</span><span class="ct-cnt">${nRez(list.length)}</span>
+    </button>`;
   }
 
   function renderRecipes() {
-    $('#recipe-filter').innerHTML = REC_TOGGLES.map(([k, l]) => `<button class="chip ${recFilter[k] ? 'on' : ''}" data-f="${k}">${l}</button>`).join('') +
-      (CATS.length < 2 ? '' : '<span class="divider"></span>' + CATS.map((c) => `<button class="chip ${recFilter.cat === c ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join(''));
+    $('#recipe-filter').innerHTML = REC_TOGGLES.map(([k, l]) => `<button class="chip ${recFilter[k] ? 'on' : ''}" data-f="${k}">${l}</button>`).join('');
     const q = norm(recipeQuery);
     const words = q.split(/\s+/).filter(Boolean);
-    const list = all().filter((r) => passes(r, recFilter) && (!recFilter.cat || r.cat === recFilter.cat) && words.every((w) => haystack(r).includes(w)));
     const match = pantry.size ? (r) => Core.match(r, pantry) : () => null;
     const el = $('#recipe-list');
+    const list = all();
     if (!list.length) {
-      const hint = recFilter.own && !own.length ? 'Du hast noch keine eigenen Rezepte.<br><button class="btn" data-add-recipe>Rezept hinzufügen</button>'
-        : recFilter.cooked && !Object.keys(hist).length ? 'Tippe in einem Rezept auf „Gekocht!“, dann erscheint es hier.'
-        : 'Versuche einen anderen Suchbegriff oder Filter.';
-      el.innerHTML = `<div class="empty"><strong>Keine Rezepte gefunden</strong>${hint}</div>`;
+      el.innerHTML = '<div class="empty"><strong>Noch keine Rezepte</strong>Trage dein erstes Rezept ein oder übernimm es per Foto.<br><button class="btn" data-add-recipe>Rezept hinzufügen</button></div>';
       return;
     }
-    const filtered = q || recFilter.cat || REC_TOGGLES.some(([k]) => recFilter[k]);
-    if (filtered) {
-      const sorted = recFilter.cooked ? [...list].sort((a, b) => lastCooked(b.id) - lastCooked(a.id)) : list;
-      const head = `<div class="group-head first"><span>${list.length} ${list.length === 1 ? 'Rezept' : 'Rezepte'}</span></div>`;
+    if (q || REC_TOGGLES.some(([k]) => recFilter[k])) {
+      let res = list.filter((r) => passes(r, recFilter) && words.every((w) => haystack(r).includes(w))).sort(byTitle);
+      if (recFilter.cooked) res = res.sort((a, b) => lastCooked(b.id) - lastCooked(a.id));
+      if (!res.length) {
+        const hint = recFilter.cooked && !Object.keys(hist).length ? 'Tippe in einem Rezept auf „Gekocht!“, dann erscheint es hier.' : 'Versuche einen anderen Suchbegriff oder Filter.';
+        el.innerHTML = `<div class="empty"><strong>Keine Rezepte gefunden</strong>${hint}</div>`;
+        return;
+      }
+      const head = `<div class="group-head first"><span>${nRez(res.length)}</span></div>`;
       // Textsuche: kompakte Zeilen; nur Filter: Bildkarten
-      el.innerHTML = head + (q ? `<div class="group">${sorted.map((r) => recipeRow(r, match(r))).join('')}</div>` : cards(sorted.map((r) => card(r, match(r)))));
+      el.innerHTML = head + (q ? `<div class="group">${res.map((r) => recipeRow(r, match(r))).join('')}</div>` : cards(res.map((r) => card(r, match(r)))));
       return;
     }
-    const sections = recipeSections(list).filter(([, l]) => l.length);
-    el.innerHTML = `<div class="group-head first"><span>${list.length} Rezepte</span>${foldAll('r', sections.map(([c]) => c))}</div>` +
-      sections.map(([c, l]) => foldHead('r', c, l.length) + (folded.r.has(c) ? '' : cards(l.map((r) => card(r, match(r)))))).join('');
+    const none = list.filter((r) => inCat(r, NONE));
+    el.innerHTML = `
+      <div class="group-head first"><span>Kategorien</span>${cats.length ? '<button data-catmanage>Bearbeiten</button>' : ''}</div>
+      <div class="ctiles">${cats.map((c) => catTile(c.id, c.name, list.filter((r) => inCat(r, c.id)))).join('')}
+        <button class="ctile add" data-catnew><span class="ct-pics">${icon('plus')}</span><span class="ct-name">Neue Kategorie</span><span class="ct-cnt">anlegen</span></button>
+      </div>
+      ${cats.length ? '' : '<p class="group-foot">Lege Kategorien wie „Pasta“ oder „Schnell“ an und ordne deine Rezepte zu. Ein Rezept kann in mehreren Kategorien stehen.</p>'}
+      <div class="group-head"><span>Übersicht</span></div>
+      <div class="ctiles">${catTile(ALL, 'Alle Rezepte', list)}${none.length ? catTile(NONE, 'Ohne Kategorie', none) : ''}</div>`;
   }
   $('#recipe-search').addEventListener('input', debounce((e) => { recipeQuery = e.target.value; renderRecipes(); }, 150));
   $('#recipe-filter').addEventListener('click', (e) => {
     const b = e.target.closest('.chip'); if (!b) return;
     if (b.dataset.f) recFilter[b.dataset.f] = !recFilter[b.dataset.f];
-    if (b.dataset.c) recFilter.cat = recFilter.cat === b.dataset.c ? null : b.dataset.c;
     renderRecipes();
   });
   $('#recipe-list').addEventListener('click', (e) => {
-    if (onFoldClick(e, renderRecipes)) return;
-    if (e.target.closest('[data-add-recipe]')) addMenu();
+    if (e.target.closest('[data-add-recipe]')) return addMenu();
+    if (e.target.closest('[data-catnew]')) return openNameSheet('Neue Kategorie', '', null, (name) => { addCat(name); renderView(); toast(`Kategorie „${name}“ angelegt`); });
+    if (e.target.closest('[data-catmanage]')) return openCatManager();
+    const t = e.target.closest('[data-cat]'); if (t) openCatPage(t.dataset.cat);
+  });
+
+  // ----- Seite einer Kategorie -----
+  let catView = null;
+  $('#catpage').addEventListener('scroll', (e) => { const bar = e.currentTarget.querySelector('.page-bar'); if (bar) bar.classList.toggle('scrolled', e.currentTarget.scrollTop > 40); }, { passive: true });
+  function openCatPage(id) {
+    catView = id;
+    const page = $('#catpage');
+    page.classList.remove('closing'); page.hidden = false; page.scrollTop = 0;
+    renderCatPage();
+    pushOverlay(() => {
+      page.classList.add('closing');
+      setTimeout(() => { page.hidden = true; page.classList.remove('closing'); }, 200);
+      catView = null; renderView();
+    });
+  }
+  function renderCatPage() {
+    if (!catView) return;
+    const real = catView !== ALL && catView !== NONE;
+    if (real && !catName(catView)) { closeTop(); return; }
+    const name = catView === ALL ? 'Alle Rezepte' : catView === NONE ? 'Ohne Kategorie' : catName(catView);
+    const list = all().filter((r) => inCat(r, catView)).sort(byTitle);
+    const match = pantry.size ? (r) => Core.match(r, pantry) : () => null;
+    const page = $('#catpage');
+    page.innerHTML = `
+      <div class="page-bar ${page.scrollTop > 40 ? 'scrolled' : ''}">
+        <button class="btn-glass" data-back aria-label="Zurück">${icon('back')}</button>
+        <div class="pb-title">${esc(name)}</div>
+        <div class="right">${real ? `<button class="btn-glass" data-catmenu aria-label="Mehr">${icon('more')}</button>` : ''}</div>
+      </div>
+      <div class="page-body">
+        <h1 class="cp-title">${esc(name)}</h1>
+        <p class="cp-sub">${nRez(list.length)}</p>
+        ${real ? `<div class="d-actions cp-actions"><button class="btn plain full" data-catadd>${icon('plus')}Rezepte auswählen</button></div>` : ''}
+        ${list.length ? cards(list.map((r) => card(r, match(r))))
+          : `<div class="empty"><strong>Noch keine Rezepte</strong>${real ? 'Tippe oben auf „Rezepte auswählen“ und hake ab, was in diese Kategorie gehört.' : 'Alle Rezepte sind einer Kategorie zugeordnet.'}</div>`}
+      </div>`;
+  }
+  $('#catpage').addEventListener('click', (e) => {
+    if (!catView) return;
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.matches('[data-back]')) return closeTop();
+    if (b.matches('[data-catadd]')) return openCatAdd(catView);
+    if (b.matches('[data-catmenu]')) {
+      const id = catView;
+      actionSheet(catName(id), [
+        { label: 'Umbenennen', fn: () => openNameSheet('Kategorie umbenennen', catName(id), id, (name) => { renameCat(id, name); renderCatPage(); toast('Kategorie umbenannt'); }) },
+        { label: 'Kategorie löschen', danger: true, fn: () => confirmRemoveCat(id) }
+      ]);
+    }
+  });
+  function confirmRemoveCat(id, then) {
+    const n = own.filter((r) => (r.cats || []).includes(id)).length;
+    actionSheet(`„${catName(id)}“ löschen?${n ? (n === 1 ? ' Das Rezept darin bleibt erhalten und verliert nur diese Kategorie.' : ` Die ${n} Rezepte darin bleiben erhalten und verlieren nur diese Kategorie.`) : ''}`, [{
+      label: 'Kategorie löschen', danger: true, fn: () => {
+        removeCat(id); toast('Kategorie gelöscht');
+        if (catView === id) closeTop(); else { renderView(); if (then) then(); }
+      }
+    }]);
+  }
+
+  // ----- Fenster: Namen eingeben (neue Kategorie / umbenennen) -----
+  let nameSheet = null; // {except, onSave}
+  function openNameSheet(title, value, except, onSave) {
+    sheetDirty = false;
+    nameSheet = { except, onSave };
+    openSheet(`
+      <div class="sheet-bar"><button class="l" data-nm="cancel">Abbrechen</button><h2>${esc(title)}</h2><button class="r" data-nm="save">Sichern</button></div>
+      <div class="sheet-body">
+        <div class="group-head">Name</div>
+        <div class="group"><div class="field"><input class="left" id="nm-in" type="text" maxlength="40" value="${esc(value || '')}" placeholder="z. B. Pasta" autocomplete="off" enterkeyhint="done"></div></div>
+        <div class="ai-status" id="nm-status" hidden></div>
+      </div>`, () => { nameSheet = null; });
+    setTimeout(() => { const i = $('#nm-in'); if (i) { i.focus(); i.select(); } }, 300);
+  }
+  function saveNameSheet() {
+    if (!nameSheet) return;
+    const name = ($('#nm-in').value || '').replace(/\s+/g, ' ').trim();
+    const st = $('#nm-status');
+    const err = (t) => { st.hidden = false; st.className = 'ai-status err'; st.textContent = t; };
+    if (!name) return err('Bitte einen Namen eingeben.');
+    if (catTaken(name, nameSheet.except)) return err(`Die Kategorie „${name}“ gibt es schon.`);
+    const fn = nameSheet.onSave;
+    closeTop(() => fn(name));
+  }
+
+  // ----- Fenster: Kategorien verwalten (umbenennen, Reihenfolge, löschen, anlegen) -----
+  function openCatManager() {
+    sheetDirty = false;
+    openSheet(`
+      <div class="sheet-bar"><span></span><h2>Kategorien</h2><button class="r" data-cm2="close">Fertig</button></div>
+      <div class="sheet-body" id="cm-body"></div>`, () => renderView());
+    renderCatManager();
+  }
+  function renderCatManager() {
+    const body = $('#cm-body'); if (!body) return;
+    const count = (id) => own.filter((r) => (r.cats || []).includes(id)).length;
+    body.innerHTML = `
+      ${cats.length ? `<div class="group-head">Deine Kategorien</div>
+      <div class="group cm-list">${cats.map((c, i) => `
+        <div class="row cm-row" data-cid="${esc(c.id)}">
+          <input class="cm-name" value="${esc(c.name)}" maxlength="40" aria-label="Name der Kategorie" autocomplete="off" enterkeyhint="done">
+          <span class="cm-cnt">${count(c.id)}</span>
+          <button class="cm-btn" data-cm2="up" aria-label="Nach oben" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button>
+          <button class="cm-btn" data-cm2="down" aria-label="Nach unten" ${i === cats.length - 1 ? 'disabled' : ''}>${icon('down')}</button>
+          <button class="cm-btn del" data-cm2="del" aria-label="Löschen">${icon('trash')}</button>
+        </div>`).join('')}</div>
+      <p class="group-foot">Zum Umbenennen auf den Namen tippen. Die Zahl zeigt, wie viele Rezepte darin stehen. Beim Löschen bleiben die Rezepte erhalten.</p>` : '<p class="group-foot cm-empty">Noch keine Kategorien.</p>'}
+      <div class="group-head">Neue Kategorie</div>
+      <div class="group"><div class="field"><input class="left" id="cm-new" type="text" maxlength="40" placeholder="z. B. Pasta" autocomplete="off" enterkeyhint="done"></div></div>
+      <div class="d-actions"><button class="btn plain full" data-cm2="add">${icon('plus')}Hinzufügen</button></div>
+      <div class="ai-status" id="cm-status" hidden></div>`;
+  }
+  function cmStatus(t) { const st = $('#cm-status'); if (!st) return; st.hidden = !t; st.className = 'ai-status err'; st.textContent = t || ''; }
+  function cmAdd() {
+    const name = ($('#cm-new').value || '').replace(/\s+/g, ' ').trim();
+    if (!name) return cmStatus('Bitte einen Namen eingeben.');
+    if (catTaken(name)) return cmStatus(`Die Kategorie „${name}“ gibt es schon.`);
+    addCat(name); renderCatManager(); toast(`Kategorie „${name}“ angelegt`);
+  }
+  $('#sheet-panel').addEventListener('change', (e) => {
+    if (!e.target.matches('.cm-name')) return;
+    const id = e.target.closest('[data-cid]').dataset.cid;
+    const name = e.target.value.replace(/\s+/g, ' ').trim();
+    if (!name || catTaken(name, id)) { toast(name ? `„${name}“ gibt es schon` : 'Der Name darf nicht leer sein'); e.target.value = catName(id); return; }
+    if (name !== catName(id)) { renameCat(id, name); toast('Kategorie umbenannt'); }
+  });
+  $('#sheet-panel').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'cm-new') { e.preventDefault(); cmAdd(); }
+    else if (e.target.matches('.cm-name')) { e.preventDefault(); e.target.blur(); }
+    else if (e.target.id === 'nm-in') { e.preventDefault(); saveNameSheet(); }
+  });
+  $('#sheet-panel').addEventListener('click', (e) => {
+    const nm = e.target.closest('[data-nm]');
+    if (nm) { if (nm.dataset.nm === 'cancel') closeTop(); else saveNameSheet(); return; }
+    const b = e.target.closest('[data-cm2]'); if (!b) return;
+    const a = b.dataset.cm2;
+    if (a === 'close') { const f = document.activeElement; if (f && f.blur) f.blur(); return closeTop(); }
+    if (a === 'add') return cmAdd();
+    const id = b.closest('[data-cid]') && b.closest('[data-cid]').dataset.cid;
+    if (a === 'up' || a === 'down') { moveCat(id, a === 'up' ? -1 : 1); renderCatManager(); }
+    if (a === 'del') confirmRemoveCat(id, renderCatManager);
+  });
+
+  // ----- Fenster: mehrere Rezepte einer Kategorie zuordnen -----
+  let catAdd = null; // {id, sel: Set, q}
+  function openCatAdd(id) {
+    catAdd = { id, sel: new Set(own.filter((r) => (r.cats || []).includes(id)).map((r) => r.id)), q: '' };
+    sheetDirty = false;
+    openSheet(`
+      <div class="sheet-bar"><button class="l" data-ca="cancel">Abbrechen</button><h2>Rezepte wählen</h2><button class="r" data-ca="save">Sichern</button></div>
+      <div class="sheet-body">
+        <p class="group-foot ca-lead">Abgehakte Rezepte stehen in „${esc(catName(id))}“.</p>
+        <label class="search ca-search">${icon('search')}<input type="search" id="ca-q" placeholder="Rezepte durchsuchen" autocomplete="off"></label>
+        <div id="ca-list"></div>
+      </div>`, () => { catAdd = null; });
+    renderCatAdd();
+  }
+  function renderCatAdd() {
+    const el = $('#ca-list'); if (!el || !catAdd) return;
+    const words = norm(catAdd.q).split(/\s+/).filter(Boolean);
+    const list = all().filter((r) => words.every((w) => haystack(r).includes(w))).sort(byTitle);
+    el.innerHTML = `<div class="group-head"><span>${catAdd.sel.size} ausgewählt</span></div>` + (list.length ? `<div class="group">${list.map((r) => `
+      <button class="row rrow ca-row ${catAdd.sel.has(r.id) ? 'on' : ''}" data-ca-r="${esc(r.id)}">${pic(r, 'thumb')}
+        <span class="row-main"><span class="row-title">${esc(r.title)}</span><span class="row-sub">${esc(metaLine(r)) || 'Ohne Kategorie'}</span></span>
+        <span class="mark">${icon('check')}</span>
+      </button>`).join('')}</div>` : '<div class="empty">Nichts gefunden</div>');
+  }
+  $('#sheet-panel').addEventListener('input', debounce((e) => { if (e.target.id === 'ca-q' && catAdd) { catAdd.q = e.target.value; renderCatAdd(); } }, 120));
+  $('#sheet-panel').addEventListener('click', (e) => {
+    if (!catAdd) return;
+    const r = e.target.closest('[data-ca-r]');
+    if (r) { const id = r.dataset.caR; catAdd.sel.has(id) ? catAdd.sel.delete(id) : catAdd.sel.add(id); sheetDirty = true; renderCatAdd(); return; }
+    const b = e.target.closest('[data-ca]'); if (!b) return;
+    if (b.dataset.ca === 'cancel') return requestCloseSheet();
+    const { id, sel } = catAdd;
+    own = own.map((x) => {
+      const has = (x.cats || []).includes(id), want = sel.has(x.id);
+      if (has === want) return x;
+      return { ...x, cats: want ? [...(x.cats || []), id] : x.cats.filter((c) => c !== id) };
+    });
+    save(); sheetDirty = false;
+    closeTop(() => { renderCatPage(); toast('Gesichert'); });
+  });
+
+  // ----- Fenster: Kategorien eines Rezepts (schnell von der Rezeptseite) -----
+  let catPick = null; // rid
+  function catChips(selected, attr) {
+    return `<div class="cat-chips">${cats.map((c) => `<button class="chip ${selected.includes(c.id) ? 'on' : ''}" ${attr}="${esc(c.id)}">${esc(c.name)}</button>`).join('')}
+      <button class="chip add" ${attr}-new>${icon('plus')}Neue Kategorie</button></div>
+      <div class="newcat" hidden><div class="group"><div class="field"><input class="left newcat-in" type="text" maxlength="40" placeholder="Name der neuen Kategorie" autocomplete="off" enterkeyhint="done"></div></div>
+      <div class="d-actions two"><button class="btn plain" data-newcat="cancel">Abbrechen</button><button class="btn" data-newcat="ok">Anlegen</button></div></div>`;
+  }
+  // Inline „Neue Kategorie“ in Editor und Schnellauswahl
+  function newCatInline(box, onCreated) {
+    const wrap = box.querySelector('.newcat'); const inp = wrap.querySelector('.newcat-in');
+    wrap.hidden = false; inp.value = ''; inp.focus();
+    wrap.onclick = (e) => {
+      const b = e.target.closest('[data-newcat]'); if (!b) return;
+      if (b.dataset.newcat === 'cancel') { wrap.hidden = true; return; }
+      create();
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); create(); } };
+    function create() {
+      const name = inp.value.replace(/\s+/g, ' ').trim();
+      if (!name) { inp.focus(); return; }
+      const ex = cats.find((c) => norm(c.name) === norm(name));
+      onCreated(ex ? ex.id : addCat(name));
+    }
+  }
+  function openCatPicker(rid) {
+    catPick = rid;
+    sheetDirty = false;
+    openSheet(`
+      <div class="sheet-bar"><span></span><h2>Kategorien</h2><button class="r" data-cp="close">Fertig</button></div>
+      <div class="sheet-body"><p class="group-foot ca-lead">Tippe an, wo „${esc((byId(rid) || {}).title || '')}“ hingehört. Mehrere sind möglich.</p><div id="cp-box"></div></div>`,
+    () => { catPick = null; renderDetail(); renderView(); });
+    renderCatPicker();
+  }
+  function renderCatPicker() {
+    const box = $('#cp-box'); const r = byId(catPick); if (!box || !r) return;
+    box.innerHTML = catChips(r.cats || [], 'data-cpc');
+  }
+  $('#sheet-panel').addEventListener('click', (e) => {
+    if (!catPick) return;
+    if (e.target.closest('[data-cp="close"]')) return closeTop();
+    const r = byId(catPick);
+    const c = e.target.closest('[data-cpc]');
+    if (c) { const ids = r.cats || []; setRecipeCats(r.id, ids.includes(c.dataset.cpc) ? ids.filter((x) => x !== c.dataset.cpc) : [...ids, c.dataset.cpc]); renderCatPicker(); return; }
+    if (e.target.closest('[data-cpc-new]')) newCatInline($('#cp-box'), (id) => { const ids = byId(catPick).cats || []; if (!ids.includes(id)) setRecipeCats(catPick, [...ids, id]); renderCatPicker(); });
   });
 
   // Rezept öffnen (aus allen Listen)
@@ -715,7 +1001,7 @@
       </div>
       <div class="page-body">
         <div class="d-hero">${pic(r)}</div>
-        <div class="d-cat">${esc(r.own ? 'Eigenes Rezept' : r.cat)}${r.edited ? ' · <span class="d-edited">bearbeitet</span>' : ''}</div>
+        <button class="d-cats" data-dcats aria-label="Kategorien ändern">${recCats(r).length ? recCats(r).map((n) => `<span>${esc(n)}</span>`).join('') : `<span class="add">${icon('plus')}Kategorie</span>`}</button>
         <h1 class="d-title">${esc(r.title)}</h1>
         ${r.desc ? `<p class="d-desc">${esc(r.desc)}</p>` : ''}
         <div class="d-meta">
@@ -775,11 +1061,11 @@
     if (t.matches('[data-cooked]')) return openCooked(r, true);
     if (t.matches('[data-note]')) return openCooked(r, false);
     if (t.matches('[data-plan]')) return planMenu(r);
+    if (t.matches('[data-dcats]')) return openCatPicker(r.id);
     if (t.matches('[data-menu]')) {
-      const items = [{ label: 'Bearbeiten', fn: () => openEditor(r) }];
-      if (r.own) items.push({ label: 'Rezept löschen', danger: true, fn: () => confirmDelete(r) });
-      else if (r.edited) items.push({ label: 'Auf Original zurücksetzen', danger: true, fn: () => confirmReset(r) });
+      const items = [{ label: 'Bearbeiten', fn: () => openEditor(r) }, { label: 'Kategorien', fn: () => openCatPicker(r.id) }];
       items.push({ label: 'Rezept als Text kopieren', fn: () => copyRecipe(r) });
+      items.push({ label: 'Rezept löschen', danger: true, fn: () => confirmDelete(r) });
       actionSheet(r.title, items);
     }
   });
@@ -787,20 +1073,8 @@
   function confirmDelete(r) {
     actionSheet(`„${r.title}“ wirklich löschen?`, [{
       label: 'Löschen', danger: true, fn: () => {
-        own = own.filter((x) => x.id !== r.id); fav.delete(r.id); photoDel(r.id); save();
-        closeTop(); toast('Rezept gelöscht');
-      }
-    }]);
-  }
-
-  function confirmReset(r) {
-    actionSheet(`„${r.title}“ auf das Original zurücksetzen? Deine Änderungen an Text und Foto gehen verloren.`, [{
-      label: 'Zurücksetzen', danger: true, fn: async () => {
-        if (edits[r.id] && edits[r.id].photo) await photoDel(r.id);
-        delete edits[r.id]; rebuildColl(); save();
-        const b = byId(r.id);
-        if (detail) { detail.serv = b.serv || null; renderDetail(); }
-        renderView(); toast('Original wiederhergestellt');
+        own = own.filter((x) => x.id !== r.id); fav.delete(r.id); if (r.photo) photoDel(r.id); save();
+        closeTop(() => { renderCatPage(); renderView(); }); toast('Rezept gelöscht');
       }
     }]);
   }
@@ -904,12 +1178,9 @@
   // ----- Editor -----
   let edit = null; // {base, photoBlob, photoRemoved}
   function openEditor(base = null, notice = '') {
-    const r = base || { id: null, title: '', cat: OWN_CAT, time: null, serv: 2, ings: [], steps: [], desc: '', photo: false };
-    const builtIn = !!(r.id && !r.own && BASE.some((b) => b.id === r.id));
-    edit = { base: r, builtIn, photoBlob: null, photoRemoved: false };
+    const r = base || { id: null, title: '', cats: [], time: null, serv: 2, ings: [], steps: [], desc: '', photo: false };
+    edit = { base: r, cats: (r.cats || []).filter((id) => catName(id)), photoBlob: null, photoRemoved: false };
     sheetDirty = !!notice;
-    const catOpts = (builtIn ? CATS : [OWN_CAT, ...CATS]).map((c) => `<option ${c === r.cat ? 'selected' : ''}>${esc(c)}</option>`).join('');
-    if (builtIn && !notice) notice = 'Du bearbeitest ein Rezept aus dem Familienrezeptbuch. Über <b>•••</b> → <b>Auf Original zurücksetzen</b> holst du die ursprüngliche Fassung jederzeit zurück.';
     openSheet(`
       <div class="sheet-bar">
         <button class="l" data-ed="cancel">Abbrechen</button>
@@ -921,10 +1192,11 @@
         <div class="group-head">Allgemein</div>
         <div class="group">
           <div class="field"><input class="left" id="ed-title" placeholder="Titel" value="${esc(r.title)}" autocomplete="off"></div>
-          <div class="field"><label for="ed-cat">Kategorie</label><select id="ed-cat">${catOpts}</select></div>
           <div class="field"><label for="ed-time">Zeit (Min)</label><input id="ed-time" type="number" inputmode="numeric" min="0" placeholder="–" value="${r.time ?? ''}"></div>
           <div class="field"><label for="ed-serv">Portionen</label><input id="ed-serv" type="number" inputmode="numeric" min="1" placeholder="–" value="${r.serv ?? ''}"></div>
         </div>
+        <div class="group-head">Kategorien</div>
+        <div id="ed-cats"></div>
         <div class="group-head">Beschreibung (optional)</div>
         <textarea class="area small" id="ed-desc" placeholder="Ein, zwei Sätze zum Rezept – z. B. woher es kommt">${esc(r.desc || '')}</textarea>
         <div class="group-head">Zutaten</div>
@@ -936,8 +1208,9 @@
         <div class="group-head">Foto (optional)</div>
         <div class="group"><div class="row photo-pick" id="ed-photo"></div></div>
       </div>`, () => { edit = null; });
-    renderRecog(); renderEdPhoto();
+    renderRecog(); renderEdPhoto(); renderEdCats();
   }
+  function renderEdCats() { const box = $('#ed-cats'); if (box && edit) box.innerHTML = catChips(edit.cats, 'data-edc'); }
   function renderRecog() {
     const lines = $('#ed-ings').value.split('\n').map((l) => l.trim()).filter(Boolean);
     $('#ed-recog').innerHTML = lines.length
@@ -949,7 +1222,7 @@
     let url = null;
     if (edit.photoBlob) url = URL.createObjectURL(edit.photoBlob);
     else if (edit.base.photo && edit.base.id && !edit.photoRemoved) url = await photoUrl(edit.base.id);
-    const sketch = edit.builtIn && IMGS.has(edit.base.id.slice(2)) ? `img/r/${edit.base.id.slice(2)}.webp` : null;
+    const sketch = edit.base.sketch && IMGS.has(edit.base.sketch) ? `img/r/${edit.base.sketch}.webp` : null;
     const b = (a, t, red) => `<button class="btn plain" data-ed="${a}" style="min-height:38px;font-size:15px${red ? ';color:var(--red)' : ''}">${t}</button>`;
     box.innerHTML = url
       ? `<img src="${url}" alt=""><span class="row-main"></span>${b('photo', 'Ändern')}${b('nophoto', 'Entfernen', true)}`
@@ -963,6 +1236,11 @@
   });
   const renderRecogDebounced = debounce(renderRecog, 250);
   $('#sheet-panel').addEventListener('click', (e) => {
+    if (edit) {
+      const c = e.target.closest('[data-edc]');
+      if (c) { const id = c.dataset.edc; edit.cats = edit.cats.includes(id) ? edit.cats.filter((x) => x !== id) : [...edit.cats, id]; sheetDirty = true; renderEdCats(); return; }
+      if (e.target.closest('[data-edc-new]')) { newCatInline($('#ed-cats'), (id) => { if (!edit.cats.includes(id)) edit.cats.push(id); sheetDirty = true; renderEdCats(); }); return; }
+    }
     const b = e.target.closest('[data-ed]'); if (!b) return;
     const a = b.dataset.ed;
     if (a === 'cancel') return requestCloseSheet();
@@ -988,18 +1266,17 @@
     let photo = !!edit.base.photo && !edit.photoRemoved;
     if (edit.photoBlob) { await photoPut(id, edit.photoBlob); photoUrls.delete(id); photo = true; }
     else if (edit.photoRemoved && edit.base.id) await photoDel(id);
-    const rec = { id, title, cat: $('#ed-cat').value, time: num($('#ed-time').value), serv: num($('#ed-serv').value), ings, steps, desc: $('#ed-desc').value.trim(), photo };
-    if (edit.builtIn) {
-      const { id: _i, ...fields } = rec;
-      edits[id] = fields; rebuildColl();
-    } else if (isNew) own.unshift(rec); else own = own.map((x) => (x.id === id ? rec : x));
+    const prev = own.find((x) => x.id === id) || {};
+    const { cat: _old, own: _o, ...keep } = prev;
+    const rec = { ...keep, id, title, cats: edit.cats.filter((c) => catName(c)), time: num($('#ed-time').value), serv: num($('#ed-serv').value), ings, steps, desc: $('#ed-desc').value.trim(), photo };
+    if (isNew) own.unshift(rec); else own = own.map((x) => (x.id === id ? rec : x));
     save();
     sheetDirty = false;
     closeTop(() => {
       toast('Rezept gesichert');
       if (detail) { detail = { id, serv: rec.serv }; renderDetail(); $('#detail').scrollTop = 0; }
       else if (isNew) openDetail(id);
-      renderView();
+      renderCatPage(); renderView();
     });
   }
 
@@ -1076,7 +1353,7 @@
     try {
       const r = await AI.extract(aiFiles, {
         signal: aiAbort.signal,
-        cats: [OWN_CAT],
+        cats: ['Rezept'],
         onStatus: (s, model, n, of, ms) => {
           if (s === 'ai') aiBusy(true, 'Die KI liest das Rezept … das dauert meist 5–20 Sekunden.');
           if (s === 'try') aiBusy(true, `Google ist ausgelastet – Versuch mit ${model.replace('gemini-', 'Gemini ')}${n > 1 ? ` (Runde ${n}/${of})` : ''} …`);
@@ -1087,7 +1364,7 @@
       const known = r.ings.filter((l) => Core.resolve(l).known).length;
       const notice = `<b>Von der KI erkannt:</b> ${r.ings.length} Zutaten (${known} davon für die Suche), ${r.steps.length} Schritte${r.serv ? `, ${r.serv} Portionen` : ''}${r.time ? `, ${r.time} Min` : ''}. Bitte kurz mit dem Foto vergleichen und dann sichern.${r.paraphrased ? '<br>Die Zubereitung wurde in eigenen Worten zusammengefasst.' : ''}`;
       sheetDirty = false;
-      closeTop(() => openEditor({ id: null, title: r.title, cat: OWN_CAT, time: r.time, serv: r.serv, ings: r.ings, steps: r.steps, photo: false }, notice));
+      closeTop(() => openEditor({ id: null, title: r.title, cats: [], time: r.time, serv: r.serv, ings: r.ings, steps: r.steps, photo: false }, notice));
       console.info('KI-Erkennung', r.model, Date.now() - t0, 'ms');
     } catch (err) {
       aiAbort = null;
@@ -1197,7 +1474,7 @@
     const known = p.ings.filter((l) => Core.resolve(l).known).length;
     const notice = `<b>Erkannt:</b> ${p.ings.length} Zutaten (${known} davon für die Suche), ${p.steps.length} Schritte. Bitte kurz prüfen und dann sichern.`;
     sheetDirty = false;
-    closeTop(() => openEditor({ id: null, title: p.title, cat: OWN_CAT, time: p.time, serv: p.serv, ings: p.ings, steps: p.steps, photo: false }, notice));
+    closeTop(() => openEditor({ id: null, title: p.title, cats: [], time: p.time, serv: p.serv, ings: p.ings, steps: p.steps, photo: false }, notice));
   }
 
   // =====================================================================
@@ -1361,8 +1638,7 @@
     if (ideas.length) html += `<div class="group-head">Passt zu deinem Vorrat</div><div class="group">${ideas.map((m) => row(m.recipe, m)).join('')}</div>`;
     const favs = all().filter((r) => fav.has(r.id));
     if (favs.length) html += `<div class="group-head">Favoriten</div><div class="group">${favs.map((r) => row(r)).join('')}</div>`;
-    if (own.length) html += `<div class="group-head">Eigene Rezepte</div><div class="group">${own.map((r) => row({ ...r, own: true })).join('')}</div>`;
-    html += `<div class="group-head">Familienrezeptbuch</div><div class="group">${[...COLL].sort((a, b) => a.title.localeCompare(b.title, 'de')).map((r) => row(r)).join('')}</div>`;
+    html += `<div class="group-head">Alle Rezepte</div><div class="group">${all().sort(byTitle).map((r) => row(r)).join('')}</div>`;
     el.innerHTML = html;
   }
   $('#sheet-panel').addEventListener('input', debounce((e) => { if (e.target.id === 'pk-search') { sheetDirty = false; renderPicker(e.target.value); } }, 150));
@@ -1732,7 +2008,7 @@
         <button class="row" data-m="export"><span class="ico-box">${icon('share')}</span><span class="row-main row-title">Backup exportieren</span>${icon('chev', 'chev')}</button>
         <button class="row" data-m="restore"><span class="ico-box">${icon('download')}</span><span class="row-main row-title">Backup importieren</span>${icon('chev', 'chev')}</button>
       </div>
-      <p class="group-foot">Das Backup enthält deine eigenen Rezepte und Änderungen am Familienrezeptbuch mit Fotos, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste. Schick die Datei z. B. per AirDrop vom iPhone aufs iPad und importiere sie dort.</p>
+      <p class="group-foot">Das Backup enthält deine Rezepte mit Fotos und Kategorien, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste. Schick die Datei z. B. per AirDrop vom iPhone aufs iPad und importiere sie dort.</p>
       <div class="group-head">Zurücksetzen</div>
       <div class="group">
         <button class="row tint" data-m="clearpantry">Vorrat leeren</button>
@@ -1743,7 +2019,7 @@
         <button class="row" data-m="changes"><span class="row-main row-title">Was ist neu</span><span class="row-trail">${esc(APP_VERSION)}</span>${icon('chev', 'chev')}</button>
         <button class="row tint" data-m="update">Nach Updates suchen</button>
       </div>
-      <p class="group-foot">${COLL.length} Rezepte im Familienrezeptbuch · ${own.length} eigene · ${fav.size} Favoriten<br>${Sync.state().code ? 'Deine Daten werden über Firebase zwischen deinen Geräten abgeglichen.' : 'Alle Daten bleiben auf diesem Gerät.'}</p>
+      <p class="group-foot">${own.length} Rezepte · ${cats.length} ${cats.length === 1 ? 'Kategorie' : 'Kategorien'} · ${fav.size} Favoriten<br>${Sync.state().code ? 'Deine Daten werden über Firebase zwischen deinen Geräten abgeglichen.' : 'Alle Daten bleiben auf diesem Gerät.'}</p>
       <p class="version">Version ${esc(APP_VERSION)} · ${esc(APP_DATE)}</p>`;
   }
   $('#more').addEventListener('click', (e) => {
@@ -1765,12 +2041,12 @@
     }
     if (a === 'restore') $('#file-backup').click();
     if (a === 'clearpantry') actionSheet('Alle Zutaten aus dem Vorrat entfernen?', [{ label: 'Vorrat leeren', danger: true, fn: () => { pantry.clear(); soon.clear(); save(); toast('Vorrat geleert'); } }]);
-    if (a === 'wipe') actionSheet('Eigene Rezepte, Änderungen am Familienrezeptbuch, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht.' + (Sync.state().code ? ' Achtung: Auch auf den verbundenen Geräten wird alles gelöscht.' : '') + ' Tipp: Vorher ein Backup exportieren.', [{
+    if (a === 'wipe') actionSheet('Alle Rezepte, Kategorien, Favoriten, Notizen, Wochenplan, Vorrat und Einkaufsliste werden gelöscht.' + (Sync.state().code ? ' Achtung: Auch auf den verbundenen Geräten wird alles gelöscht.' : '') + ' Tipp: Vorher ein Backup exportieren.', [{
       label: 'Alles löschen', danger: true, fn: async () => {
         for (const r of own) if (r.photo) await photoDel(r.id);
         for (const [id, e] of Object.entries(edits)) if (e.photo) await photoDel(id);
-        edits = {}; rebuildColl();
-        pantry.clear(); own = []; fav.clear(); shop = []; shopFreq = {}; soon.clear(); plan = []; hist = {}; save(); renderMore(); updateBadge(); toast('Alle Daten gelöscht');
+        edits = {}; cats = [];
+        pantry.clear(); own = []; fav.clear(); shop = []; shopFreq = {}; soon.clear(); plan = []; hist = {}; save(); renderView(); updateBadge(); toast('Alle Daten gelöscht');
       }
     }]);
   });
@@ -1778,8 +2054,7 @@
   async function exportBackup() {
     const photos = {};
     for (const r of own) if (r.photo) { const b = await photoGet(r.id); if (b) photos[r.id] = await blobToDataUrl(b); }
-    for (const [id, e] of Object.entries(edits)) if (e.photo) { const b = await photoGet(id); if (b) photos[id] = await blobToDataUrl(b); }
-    const data = { app: 'was-koche-ich', v: 2, exported: new Date().toISOString(), pantry: [...pantry], own, edits, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist, photos };
+    const data = { app: 'was-koche-ich', v: 3, exported: new Date().toISOString(), pantry: [...pantry], own, cats, fav: [...fav], shop, shopFreq, soon: [...soon], plan, planServ, hist, photos };
     const name = `kochen-backup-${new Date().toISOString().slice(0, 10)}.json`;
     const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
     try {
@@ -1799,19 +2074,15 @@
       label: 'Importieren', fn: async () => {
         for (const r of d.own) {
           if (!r || !r.id || !r.title || !Array.isArray(r.ings)) continue;
-          const rec = { id: String(r.id), title: String(r.title), cat: String(r.cat || OWN_CAT), time: +r.time || null, serv: +r.serv || null, ings: r.ings.map(String), steps: (r.steps || []).map(String), desc: String(r.desc || ''), photo: !!(d.photos && d.photos[r.id]) };
+          const rec = { id: String(r.id), title: String(r.title), cats: Array.isArray(r.cats) ? r.cats.map(String) : [], time: +r.time || null, serv: +r.serv || null, ings: r.ings.map(String), steps: (r.steps || []).map(String), desc: String(r.desc || ''), photo: !!(d.photos && d.photos[r.id]), ...(r.sketch ? { sketch: String(r.sketch) } : {}) };
           own = own.filter((x) => x.id !== rec.id).concat(rec);
           if (rec.photo) { try { await photoPut(rec.id, dataUrlToBlob(d.photos[r.id])); photoUrls.delete(rec.id); } catch { rec.photo = false; } }
         }
-        if (d.edits && typeof d.edits === 'object') {
-          for (const [id, e] of Object.entries(d.edits)) {
-            if (!e || !BASE.some((b) => b.id === id)) continue;
-            const ok = {};
-            for (const k of EDIT_FIELDS) if (k in e) ok[k] = ['ings', 'steps'].includes(k) ? (Array.isArray(e[k]) ? e[k].map(String) : []) : k === 'photo' ? !!(d.photos && d.photos[id]) : ['time', 'serv'].includes(k) ? (+e[k] || null) : String(e[k] ?? '');
-            edits[id] = ok;
-            if (ok.photo) { try { await photoPut(id, dataUrlToBlob(d.photos[id])); photoUrls.delete(id); } catch { ok.photo = false; } }
-          }
-          rebuildColl();
+        for (const c of Array.isArray(d.cats) ? d.cats : []) {
+          if (!c || !c.id || !c.name) continue;
+          const ex = cats.find((x) => x.id === c.id) || cats.find((x) => norm(x.name) === norm(c.name));
+          if (!ex) cats.push({ id: String(c.id), name: String(c.name) });
+          else if (ex.id !== c.id) own = own.map((r) => ((r.cats || []).includes(c.id) ? { ...r, cats: [...new Set(r.cats.map((x) => (x === c.id ? ex.id : x)))] } : r));
         }
         (d.fav || []).forEach((x) => fav.add(String(x)));
         (d.pantry || []).forEach((x) => pantry.add(String(x)));
@@ -1839,7 +2110,7 @@
   let swReg = null, pendingVersion = null;
   const busy = () => stack.length > 0 || cook || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   // Erst alle App-Dateien frisch vom Server holen (überschreibt den Browser-Cache), dann neu laden.
-  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/images.js', 'js/ai.js', 'js/sync-config.js', 'js/sync.js', 'js/vendor/qrcode.js', 'js/app.js'];
+  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/recipes-fotos-1.js', 'js/images.js', 'js/ai.js', 'js/sync-config.js', 'js/sync.js', 'js/vendor/qrcode.js', 'js/app.js'];
   let applying = false;
   async function applyUpdate() {
     if (applying) return; applying = true;
@@ -1919,26 +2190,37 @@
     shopFreq: mapArea(() => shopFreq),
     hist: mapArea(() => hist),
     edits: mapArea(() => edits),
+    cats: {
+      get: () => Object.fromEntries(cats.map((c, i) => [c.id, { name: c.name, o: i }])),
+      apply: (ch) => {
+        const m = Object.fromEntries(cats.map((c, i) => [c.id, { name: c.name, o: i }]));
+        for (const { id, value } of ch) { if (value === undefined) delete m[id]; else m[id] = value; }
+        cats = Object.entries(m).filter(([, v]) => v && v.name).sort((a, b) => (a[1].o ?? 0) - (b[1].o ?? 0)).map(([id, v]) => ({ id, name: String(v.name) }));
+      }
+    },
     settings: {
       get: () => ({ planServ }),
       apply: (ch) => { for (const { id, value } of ch) if (id === 'planServ' && value) planServ = +value || 2; }
     }
   };
   // Änderungen vom anderen Gerät sind da: speichern und neu zeichnen (offene Formulare bleiben unberührt).
-  function syncApplied(touched) {
+  function syncApplied() {
     dropOldCollection();
-    if (touched.has('edits')) rebuildColl();
     save();
     updateBadge();
     renderView();
+    renderCatPage();
     if (detail) renderDetail();
   }
   async function clearSyncedData() {
     for (const id of await photoIds()) await rawPhotoDel(id);
-    pantry.clear(); own = []; fav.clear(); shop = []; shopFreq = {}; soon.clear(); plan = []; hist = {}; edits = {};
-    rebuildColl(); save();
+    pantry.clear(); own = []; fav.clear(); shop = []; shopFreq = {}; soon.clear(); plan = []; hist = {}; edits = {}; cats = [];
+    save();
   }
-  const hasLocalData = () => !!(pantry.size || own.length || fav.size || shop.length || plan.length || soon.size || Object.keys(hist).length || Object.keys(edits).length);
+  // Unveränderte Startrezepte zählen nicht als „eigene Daten“ (frisches Gerät soll ohne Rückfrage beitreten können).
+  const SEED_SIG = new Map(SEEDS.flatMap(([, prefix, data]) => data.map(([title, , , , ings, steps]) => [prefix + slug(title), JSON.stringify([title, ings, steps])])));
+  const untouchedSeed = (r) => SEED_SIG.get(r.id) === JSON.stringify([r.title, r.ings, r.steps]) && !(r.cats || []).length && !r.photo;
+  const hasLocalData = () => !!(pantry.size || own.some((r) => !untouchedSeed(r)) || cats.length || fav.size || shop.length || plan.length || soon.size || Object.keys(hist).length || Object.keys(edits).length);
 
   function syncTrail() {
     const s = Sync.state();
@@ -2017,7 +2299,7 @@
     $$('#sy-body button').forEach((b) => { b.disabled = true; });
     try {
       await Sync.connect(code, mode);
-      if (mode !== 'new') { rebuildColl(); updateBadge(); renderView(); }
+      if (mode !== 'new') { updateBadge(); renderView(); }
       renderSyncSheet('on');
       toast(mode === 'new' ? 'Sync-Code erstellt' : 'Geräte verbunden');
     } catch (e) {
@@ -2116,7 +2398,9 @@
   load();
   migrateV1();
   if (dropOldCollection()) save();
-  rebuildColl();
+  // Startrezepte: ohne Sync sofort, mit Sync nach dem ersten Abgleich mit dem Server
+  if (!Sync.state().code) seedRecipes();
+  else Sync.whenSynced(() => { if (seedRecipes()) { renderView(); renderCatPage(); } });
   updateBadge();
   renderTimers(); tick();
   showView('v-today');

@@ -22,6 +22,7 @@
   let unsubs = [];
   let status = 'off', error = '';
   let scanTimer = 0, photoBusy = false;
+  let synced = false, waiters = []; // erster Abgleich mit dem Server in dieser Sitzung
 
   function read() {
     try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && s.code) return s; } catch { /* leer */ }
@@ -151,6 +152,7 @@
     }
     const m = snap.metadata;
     if (!m.fromCache) { setStatus(m.hasPendingWrites ? 'sending' : 'online'); if (!m.hasPendingWrites) st.last = Date.now(); }
+    if (!m.fromCache && !synced) { synced = true; const w = waiters; waiters = []; setTimeout(() => w.forEach((f) => { try { f(); } catch (e) { console.error(e); } }), 0); }
     else setStatus(navigator.onLine === false ? 'offline' : 'connecting');
     if (first) { delete st.first; persist(); scanNow(); }
     persist();
@@ -217,6 +219,28 @@
     if (ids.length) { persist(); opt.onApplied(new Set(['photos'])); }
   }
 
+  // ---------- Startdaten ----------
+  // Wurde der Eintrag schon einmal gelöscht (auf irgendeinem Gerät)? Dann nicht neu anlegen.
+  const isGone = (area, id) => !!(st.code && st.meta[area] && st.meta[area][id] && st.meta[area][id].h === 'x');
+  // Ruft fn auf, sobald der Stand vom Server da ist (ohne Synchronisierung sofort).
+  function whenSynced(fn) { if (!st.code || synced) fn(); else waiters.push(fn); }
+  // Neu angelegte Startdaten mit uraltem Zeitstempel senden: Jede echte Änderung oder Löschung
+  // eines anderen Geräts ist damit „neuer“ und gewinnt.
+  function seeded(area, ids) {
+    if (!st.code || !opt || !ids.length) return;
+    const cur = opt.areas[area].get();
+    const meta = st.meta[area] || (st.meta[area] = {});
+    const e = {};
+    for (const id of ids) {
+      if (meta[id] || cur[id] === undefined) continue;
+      const j = JSON.stringify(cur[id]);
+      meta[id] = { h: hash(j), t: 1 };
+      e[id] = { v: j, t: 1 };
+    }
+    persist();
+    if (db && Object.keys(e).length) fs.setDoc(fs.doc(db, 'sync', st.code, 'data', area), { e }, { merge: true }).catch(fail);
+  }
+
   // ---------- Verbinden / Trennen ----------
   function listen() {
     stop();
@@ -272,5 +296,5 @@
   // Nach einem gescheiterten Start (z. B. offline geöffnet) bei Rückkehr ins Netz erneut versuchen.
   g.addEventListener('online', () => { if (opt && st.code && !db) init(opt); });
 
-  g.Sync = { init, changed, photoChanged, connect, disconnect, state, newCode, normCode, exists, PREFIX };
+  g.Sync = { init, changed, photoChanged, connect, disconnect, state, newCode, normCode, exists, isGone, whenSynced, seeded, PREFIX };
 })(window);
