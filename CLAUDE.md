@@ -78,6 +78,9 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
   - Auf „Heute“ und im Wochenplan spielen Kategorien bewusst keine Rolle (Wunsch des Nutzers).
 - Rezept-IDs:
   - `f-<slug>` sind die Familienrezepte, `p-<slug>` die Rezepte von Fotos (Charge `fotos-1`), `p2-<slug>` Charge `fotos-2`.
+  - **Jede Zutat muss im Katalog stehen** (Wunsch des Nutzers): Fehlt eine Zutat (z. B. Zitronengras), wird sie in `js/catalog.js`
+    in der passenden Kategorie ergänzt bzw. als Synonym eingetragen. Dann erscheint sie im Vorrat und in der Einkaufsliste.
+    Prüfen mit `Core.resolve`: Am Ende darf keine Zutat „unbekannt“ sein, und keine darf falsch zugeordnet sein (z. B. Zitronengras ≠ Zitronen).
   - Vor dem Übernehmen neuer Rezepte prüfen, ob es sie schon gibt (gleicher oder ähnlicher Titel). Doppelte überspringen und in `REZEPTE-PRUEFEN.md` vermerken.
   - Namen von Personen (Unterschriften, Rezeptnamen wie „Auflauf ‚Inge Anderson‘“) kommen nicht in den öffentlichen Code: neutraler Titel, Original in der Prüfliste.
   - `u…` sind selbst angelegte Rezepte.
@@ -167,3 +170,4 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 27.12.2026: `REZEPTE-PRUEFEN.md` angelegt (Prüfliste für Rezept-Importe). Neue Test-Regel: nur gezielt prüfen, große Prüfung nur nach Rückfrage.
 - 3.12: Eigene Kategorien (mehrere pro Rezept, Kacheln mit Vorschau, Verwalten, Mehrfach-Zuordnung). „Eigene Rezepte“ und „Familienrezeptbuch“ sind als Kategorien entfallen, alle Rezepte sind gleich. 18 Rezepte von Fotos übernommen (`recipes-fotos-1.js`), Katalog um Kalbfleisch, Sardinen, Wermut, Marsala, Zitronengras u. a. ergänzt.
 - 3.13: 8 weitere Rezepte von Fotos (`recipes-fotos-2.js`, Charge `fotos-2`). Rindfleischsalat übersprungen (schon da). Katalog um Galgant, Kerbel, Rotbarben, Sherry, Pfirsiche, Fondor u. a. ergänzt. Prüfpunkte in `REZEPTE-PRUEFEN.md`.
+- 27.12.2026: Regel ergänzt: Fehlende Zutaten aus neuen Rezepten immer in den Katalog aufnehmen.
