@@ -39,7 +39,7 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
 - Der Cache-Name des Service Workers hängt an der Version. Ohne neue Version bekommen Geräte das Update nicht.
 - Auto-Update: Die App prüft beim Start, bei Rückkehr in den Vordergrund und alle 30 Minuten, ob es eine neue Version gibt.
   Ist ein Fenster offen (`busy()`), wartet sie und zeigt einen Hinweis.
-- **Aktuelle Version: 3.12** (siehe Chronik).
+- **Aktuelle Version: 3.13** (siehe Chronik).
 
 ## Technik in Kürze
 - Reine **PWA** ohne Build-Schritt: HTML/CSS/JavaScript, keine Frameworks. Keine native App, weil der Nutzer keinen Mac hat.
@@ -50,8 +50,8 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
   - `js/core.js`: Zutaten erkennen (`resolve`), Abgleich mit dem Vorrat (`match`), Mengen umrechnen,
     Text-Import (`parseRecipeText`), Zeitangaben finden (`findDurations`), `isHead` für Zwischenüberschriften.
   - `js/catalog.js`: Zutatenkatalog nach Kategorien mit Synonymen, Format `'Name|synonym,synonym'`.
-  - `js/recipes-family.js` (18 Rezepte aus dem Word-Dokument „Familienrezeptbuch“) und `js/recipes-fotos-1.js`
-    (18 Rezepte von Fotos des Nutzers): **Startrezepte**. Format `[Titel, _, Minuten|null, Portionen|null, [Zutaten], [Schritte], Hinweis]`.
+  - `js/recipes-family.js` (18 Rezepte aus dem Word-Dokument „Familienrezeptbuch“), `js/recipes-fotos-1.js`
+    (18 Rezepte von Fotos) und `js/recipes-fotos-2.js` (8 Rezepte von Fotos): **Startrezepte**. Format `[Titel, _, Minuten|null, Portionen|null, [Zutaten], [Schritte], Hinweis]`.
     Zutatenzeilen mit Doppelpunkt am Ende (z. B. `Für die Sauce:`) sind Zwischenüberschriften.
     Sie werden **einmalig** als normale Rezepte in `own` übernommen (`SEEDS` und `seedRecipes()` in app.js, Merker `localStorage 'wkich.seeded'`).
     Neue Rezepte von Fotos kommen in eine **neue** Datei/Charge (z. B. `fotos-2`, ID-Präfix wählen) und werden in `SEEDS` ergänzt.
@@ -77,7 +77,9 @@ des Nutzers, eine neue Einrichtung oder ein bekanntes Problem, dann wird es **im
   - Beim Löschen einer Kategorie bleiben die Rezepte erhalten.
   - Auf „Heute“ und im Wochenplan spielen Kategorien bewusst keine Rolle (Wunsch des Nutzers).
 - Rezept-IDs:
-  - `f-<slug>` sind die Familienrezepte, `p-<slug>` die Rezepte von Fotos (Charge `fotos-1`).
+  - `f-<slug>` sind die Familienrezepte, `p-<slug>` die Rezepte von Fotos (Charge `fotos-1`), `p2-<slug>` Charge `fotos-2`.
+  - Vor dem Übernehmen neuer Rezepte prüfen, ob es sie schon gibt (gleicher oder ähnlicher Titel). Doppelte überspringen und in `REZEPTE-PRUEFEN.md` vermerken.
+  - Namen von Personen (Unterschriften, Rezeptnamen wie „Auflauf ‚Inge Anderson‘“) kommen nicht in den öffentlichen Code: neutraler Titel, Original in der Prüfliste.
   - `u…` sind selbst angelegte Rezepte.
   - `u-c-<slug>` sind frühere Sammlungsrezepte, die der Nutzer bearbeitet hatte und die beim Entfernen der Sammlung zu eigenen wurden.
   - `c-…` gibt es nicht mehr. `dropOldCollection()` räumt alte Verweise darauf auf.
@@ -164,3 +166,4 @@ Pro Chat bzw. Veröffentlichung eine kurze Zeile, neueste unten.
 - 27.12.2026: CLAUDE.md als gemeinsames Gedächtnis angelegt, `tools/layout-audit.js` ins Repository aufgenommen.
 - 27.12.2026: `REZEPTE-PRUEFEN.md` angelegt (Prüfliste für Rezept-Importe). Neue Test-Regel: nur gezielt prüfen, große Prüfung nur nach Rückfrage.
 - 3.12: Eigene Kategorien (mehrere pro Rezept, Kacheln mit Vorschau, Verwalten, Mehrfach-Zuordnung). „Eigene Rezepte“ und „Familienrezeptbuch“ sind als Kategorien entfallen, alle Rezepte sind gleich. 18 Rezepte von Fotos übernommen (`recipes-fotos-1.js`), Katalog um Kalbfleisch, Sardinen, Wermut, Marsala, Zitronengras u. a. ergänzt.
+- 3.13: 8 weitere Rezepte von Fotos (`recipes-fotos-2.js`, Charge `fotos-2`). Rindfleischsalat übersprungen (schon da). Katalog um Galgant, Kerbel, Rotbarben, Sherry, Pfirsiche, Fondor u. a. ergänzt. Prüfpunkte in `REZEPTE-PRUEFEN.md`.

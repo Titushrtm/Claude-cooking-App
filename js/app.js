@@ -170,7 +170,7 @@
   // Alle Rezepte sind gleichwertig und liegen in `own`. Kategorien legt der Nutzer selbst an (`cats`),
   // ein Rezept kann in mehreren stehen (`r.cats` = Liste von Kategorie-IDs).
   // Startrezepte (Familienrezeptbuch, Rezepte von Fotos) werden einmalig übernommen, siehe seedRecipes().
-  const SEEDS = [['familie', 'f-', window.RECIPE_DATA || []], ['fotos-1', 'p-', window.RECIPE_DATA_FOTOS1 || []]];
+  const SEEDS = [['familie', 'f-', window.RECIPE_DATA || []], ['fotos-1', 'p-', window.RECIPE_DATA_FOTOS1 || []], ['fotos-2', 'p2-', window.RECIPE_DATA_FOTOS2 || []]];
   const ALL = '__all', NONE = '__none';
   const all = () => own.map((r) => ({ ...r, own: true }));
   const byId = (id) => { const o = own.find((r) => r.id === id); return o ? { ...o, own: true } : undefined; };
@@ -2110,7 +2110,7 @@
   let swReg = null, pendingVersion = null;
   const busy = () => stack.length > 0 || cook || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
   // Erst alle App-Dateien frisch vom Server holen (überschreibt den Browser-Cache), dann neu laden.
-  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/recipes-fotos-1.js', 'js/images.js', 'js/ai.js', 'js/sync-config.js', 'js/sync.js', 'js/vendor/qrcode.js', 'js/app.js'];
+  const APP_FILES = ['./', 'index.html', 'styles.css', 'manifest.json', 'js/version.js', 'js/catalog.js', 'js/core.js', 'js/recipes-family.js', 'js/recipes-fotos-1.js', 'js/recipes-fotos-2.js', 'js/images.js', 'js/ai.js', 'js/sync-config.js', 'js/sync.js', 'js/vendor/qrcode.js', 'js/app.js'];
   let applying = false;
   async function applyUpdate() {
     if (applying) return; applying = true;

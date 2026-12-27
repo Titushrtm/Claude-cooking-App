@@ -31,3 +31,35 @@ Status: **offen**. Der Nutzer schickt noch weitere Rezepte und kontrolliert dana
 - Die Einheiten sind vereinheitlicht: Eßl → EL, Teel → TL, ccm → ml, ⅛ l → 125 ml.
 - Die Du-Form der Internet-Rezepte (Hühnerfrikassee, Hähnchen süß-sauer) ist neutral formuliert, Tipps sind gekürzt.
 - Seitenverweise („s. S. 193“) sind entfernt.
+
+---
+
+## Import vom 27.12.2026, Charge `fotos-2` (Version 3.13), Datei `js/recipes-fotos-2.js`
+
+### Übersprungen (schon in der App)
+- [ ] **Rindfleischsalat – Yam Nüa**: zwei Ausdrucke, beide schon seit `fotos-1` in der App.
+      Der zweite Ausdruck nennt **„für 4 Personen“**, in der App sind keine Portionen eingetragen. Bitte bei Bedarf in der App ergänzen.
+
+### Unsicher, bitte prüfen
+- [ ] **Hähnchen-Pfirsich-Auflauf mit Curry:** Der Originaltitel ist **„Auflauf ‚Inge Anderson‘“**. Der Name einer Person kommt nicht in den
+      öffentlichen Code, deshalb steht ein neutraler Titel da. In der App kannst du den Titel selbst ändern, das bleibt privat.
+      Außerdem: „150 g pro Person“ ist umgerechnet auf **900 g für 6 Personen**. Was ins „Soßengemisch“ kommt, steht nicht im Rezept.
+      Angenommen sind Sahne, Crème fraîche, Curry und Mango-Chutney. Salz, Pfeffer und Fett für die Form sind ergänzt, weil sie in der Zubereitung vorkommen.
+- [ ] **Rote-Bete-Tatar mit Lachs** (handschriftlich, gut lesbar):
+      unsichere Wörter **„Braeburn“** (Apfelsorte), **„Wildpreiselbeeren“**, „Öl (z. B. Rapsöl)“.
+      Die **Walnusskerne** stehen in den Zutaten, aber nicht in der Zubereitung (vermutlich ins Tatar). Pfeffer ist ergänzt, weil er in der Zubereitung vorkommt.
+- [ ] **Paprika-Curry-Reisfleisch:** Die handschriftlichen Änderungen sind übernommen: **80 g Reis** (statt 100 g), **250 g Hack** (statt 500 g),
+      2 Personen, „30 g Rosinen (3 EL)“, „1 EL mildes Currypulver“, Sahnejoghurt oder Crème fraîche mit Salz, Pfeffer und Fondor.
+      Die Notiz „1 Dose Kichererbsen = 3 Personen“ ist als Hinweis übernommen. Gedeutet als: Mit der ganzen Dose reicht es für 3 Personen.
+- [ ] **Rotbarben mit gebratenen weißen Bohnen:** Über der Überschrift stand „Zubereitungszeit: 40 Minuten“. Das gehört vermutlich zum Rezept davor
+      auf dem Blatt, deshalb ist **keine Zeit** eingetragen. Portionen standen nicht dabei.
+- [ ] **Sauer-scharfe Garnelensuppe – Tom Yam Gung:** Der rechte Rand des Blatts war abgeschnitten („2 cm lange S…“, „verrühre…“, „zur Brühe“).
+      Sinngemäß ergänzt. Aus „Limone“ ist „Limette“ geworden.
+- [ ] **Hühnersuppe mit Zitronengras – Tom Khaa Gai:** Das Wasser (¾ l) steht nur in der Zubereitung, es ist in den Zutaten ergänzt.
+      „Zitronenblätter (Lemon leaves)“ ist so übernommen (gemeint sind vermutlich Kaffirlimettenblätter).
+- [ ] **Gnocchi mit Steinpilz-Rahm und Lachs:** „Etwas Zitronensaft“ ist in den Zutaten ergänzt, weil er in der Zubereitung vorkommt.
+- [ ] **Trifle:** „Aprikosenmarmelade (knapp 1(2 Glas)“ ist gedeutet als **knapp ½ Glas**. Milch und Zucker haben keine Mengen
+      und sind als „für den Pudding“ markiert. „Vanillepuddingulver“ ist korrigiert. Portionen und Zeit standen nicht dabei.
+
+### Allgemein vereinheitlicht
+- Einheiten: Eßl/Essl. → EL, Teel → TL, „Stengel“ → „Stängel“. Nummerierungen sind entfernt, sie macht die App selbst.

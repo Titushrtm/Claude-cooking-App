@@ -1,9 +1,10 @@
 // Einzige Stelle für die Versionsnummer. Wird von der App und vom Service Worker gelesen.
 // Bei jedem Update: Nummer erhöhen und oben in APP_CHANGES einen Eintrag ergänzen.
 (function (g) {
-  g.APP_VERSION = '3.12';
+  g.APP_VERSION = '3.13';
   g.APP_DATE = '27.12.2026';
   g.APP_CHANGES = [
+    ['3.13', '27.12.2026', '8 weitere Rezepte von deinen Fotos'],
     ['3.12', '27.12.2026', 'Eigene Kategorien: selbst anlegen, umbenennen, sortieren und löschen, ein Rezept kann in mehreren stehen. 18 neue Rezepte von deinen Fotos'],
     ['3.11', '25.12.2026', 'Mitgelieferte Sammlung (150 Rezepte) entfernt – es bleibt das Familienrezeptbuch; bearbeitete Sammlungsrezepte wurden zu eigenen Rezepten. Eigene Rezepte lassen sich ins Familienrezeptbuch einsortieren. Timer-Anzeige verdeckt keine Knöpfe mehr'],
     ['3.10', '24.12.2026', 'Abstände, Kopfleisten und Tippflächen auf iPhone, iPhone SE und iPad systematisch geprüft und korrigiert'],
